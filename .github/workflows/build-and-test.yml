@@ -139,16 +139,15 @@ jobs:
         if: ${{ matrix.python-version == '3.10' || matrix.python-version == '3.11' || matrix.python-version == '3.12' }}
         run: |
           ps aux | grep memgraph
-          uv sync --extra arrow --extra dgl --extra docker --extra dot
-          # Linux wheels for dgl are only published on data.dgl.ai (PyPI has Windows
-          # wheels only). If that host is unreachable, skip dgl: the DGL tests use
+          uv sync --locked --extra arrow --extra dgl --extra docker --extra dot --extra tfgnn
+          # dgl and the PyG packages are not in uv.lock: their Linux wheels only
+          # come from their own find-links pages, built for torch 2.4. dgl's host
+          # (data.dgl.ai) can be unreachable; if so, skip it: the DGL tests use
           # pytest.importorskip and will be reported as skipped.
           if ! uv pip install dgl==2.4.0 -f https://data.dgl.ai/wheels/torch-2.4/repo.html --no-build-isolation; then
             echo "::warning::Could not install dgl from data.dgl.ai; DGL tests will be skipped."
           fi
           uv pip install 'torch>=2.4.0,<=2.5.0' torch-scatter torch-sparse torch-cluster torch-spline-conv torch-geometric -f https://data.pyg.org/whl/torch-2.4.0+cpu.html --no-build-isolation
-          uv pip install 'tf-keras>=2.16,<3.0'
-          uv pip install 'tensorflow-gnn>=1.0.0,<2.0.0'
 
       - name: Install More Packages (Python >= 3.13)
         if: ${{ matrix.python-version == '3.13' || matrix.python-version == '3.14' }}
