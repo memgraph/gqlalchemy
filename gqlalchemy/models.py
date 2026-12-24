@@ -916,7 +916,7 @@ class NodeMetaclass(BaseModel.__class__):
                 db = attrs.get("db")
 
             for constraint in FieldAttrsConstants.list():
-                if constraint in attrs and db is None:
+                if attrs.get(constraint) and db is None:
                     base = field_in_superclass(field, constraint)
                     if base is not None:
                         base_fields = _get_model_fields(base)
@@ -1007,7 +1007,7 @@ class Node(UniqueGraphObject, metaclass=NodeMetaclass):
         cypher_unique_fields = []
         for field, field_definition in _get_model_fields(type(self)).items():
             attrs = _get_field_attrs(field_definition)
-            if "unique" in attrs:
+            if attrs.get("unique"):
                 value = getattr(self, field)
                 if value is not None:
                     cypher_unique_fields.append(f"{variable_name}.{field} = {self.escape_value(value)}")
@@ -1017,7 +1017,7 @@ class Node(UniqueGraphObject, metaclass=NodeMetaclass):
     def has_unique_fields(self) -> bool:
         """Returns `True` if the node has a unique field whose value isn't `None`."""
         for field, field_definition in _get_model_fields(type(self)).items():
-            if "unique" in _get_field_attrs(field_definition):
+            if _get_field_attrs(field_definition).get("unique"):
                 if getattr(self, field) is not None:
                     return True
         return False

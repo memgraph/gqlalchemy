@@ -17,7 +17,7 @@
 import sqlite3
 import contextlib
 from abc import ABC
-from typing import Optional, List
+from typing import Any, List, Optional, Sequence
 
 
 class OnDiskPropertyDatabase(ABC):
@@ -134,11 +134,12 @@ class SQLitePropertyDatabase(OnDiskPropertyDatabase):
         if memgraph is not None:
             memgraph.init_disk_storage(self)
 
-    def execute_query(self, query: str) -> List[str]:
+    def execute_query(self, query: str, parameters: Sequence[Any] = ()) -> List[str]:
         """Executes an SQL query on the SQLite database and commits it.
 
         Args:
             query: The SQL query.
+            parameters: The values of the `?` placeholders in the query.
 
         Returns:
             The rows of the result, as returned by `sqlite3`'s `fetchall` (a list of tuples).
@@ -146,7 +147,7 @@ class SQLitePropertyDatabase(OnDiskPropertyDatabase):
         with contextlib.closing(sqlite3.connect(self.database_name)) as conn:
             with conn:  # autocommit changes
                 with contextlib.closing(conn.cursor()) as cursor:
-                    cursor.execute(query)
+                    cursor.execute(query, parameters)
                     return cursor.fetchall()
 
     def _create_node_property_table(self) -> None:
@@ -186,9 +187,10 @@ class SQLitePropertyDatabase(OnDiskPropertyDatabase):
         """
         self.execute_query(
             "INSERT INTO node_properties (node_id, property_name, property_value) "
-            f"VALUES({node_id}, '{property_name}', '{property_value}') "
+            "VALUES(?, ?, ?) "
             "ON CONFLICT(node_id, property_name) "
-            "DO UPDATE SET property_value=excluded.property_value;"
+            "DO UPDATE SET property_value=excluded.property_value;",
+            (node_id, property_name, str(property_value)),
         )
 
     def load_node_property(self, node_id: int, property_name: str) -> Optional[str]:
@@ -202,10 +204,8 @@ class SQLitePropertyDatabase(OnDiskPropertyDatabase):
             The value of the property, or `None` if it isn't stored.
         """
         result = self.execute_query(
-            "SELECT property_value "
-            "FROM node_properties AS db "
-            f"WHERE db.node_id = {node_id} "
-            f"AND db.property_name = '{property_name}'"
+            "SELECT property_value FROM node_properties AS db WHERE db.node_id = ? AND db.property_name = ?",
+            (node_id, property_name),
         )
 
         if len(result) == 0:
@@ -224,7 +224,8 @@ class SQLitePropertyDatabase(OnDiskPropertyDatabase):
             property_name: The name of the property.
         """
         self.execute_query(
-            f"DELETE FROM node_properties AS db WHERE db.node_id = {node_id} AND db.property_name = '{property_name}'"
+            "DELETE FROM node_properties AS db WHERE db.node_id = ? AND db.property_name = ?",
+            (node_id, property_name),
         )
 
     def save_relationship_property(self, relationship_id: int, property_name: str, property_value: str) -> None:
@@ -237,9 +238,10 @@ class SQLitePropertyDatabase(OnDiskPropertyDatabase):
         """
         self.execute_query(
             "INSERT INTO relationship_properties (relationship_id, property_name, property_value) "
-            f"VALUES({relationship_id}, '{property_name}', '{property_value}') "
+            "VALUES(?, ?, ?) "
             "ON CONFLICT(relationship_id, property_name) "
-            "DO UPDATE SET property_value=excluded.property_value;"
+            "DO UPDATE SET property_value=excluded.property_value;",
+            (relationship_id, property_name, str(property_value)),
         )
 
     def load_relationship_property(self, relationship_id: int, property_name: str) -> Optional[str]:
@@ -255,8 +257,9 @@ class SQLitePropertyDatabase(OnDiskPropertyDatabase):
         result = self.execute_query(
             "SELECT property_value "
             "FROM relationship_properties AS db "
-            f"WHERE db.relationship_id = {relationship_id} "
-            f"AND db.property_name = '{property_name}'"
+            "WHERE db.relationship_id = ? "
+            "AND db.property_name = ?",
+            (relationship_id, property_name),
         )
 
         if len(result) == 0:
@@ -275,8 +278,6 @@ class SQLitePropertyDatabase(OnDiskPropertyDatabase):
             property_name: The name of the property.
         """
         self.execute_query(
-            "DELETE "
-            "FROM relationship_properties AS db "
-            f"WHERE db.relationship_id = {relationship_id} "
-            f"AND db.property_name = '{property_name}'"
+            "DELETE FROM relationship_properties AS db WHERE db.relationship_id = ? AND db.property_name = ?",
+            (relationship_id, property_name),
         )
