@@ -1,9 +1,10 @@
 name: Prepare Release
 
-# Phase 1 of the release process: bump the version, regenerate the docs and
-# changelog, and open a PR against main. A human reviews the rendered docs and
-# changelog and merges. The actual tag/publish happens in release.yml (phase 2)
-# once this PR is merged.
+# Phase 1 of the release process: bump the version, update the changelog, check
+# that the docs build, and open a PR against main. A human reviews the changelog
+# and merges. The API reference is generated from docstrings when the docs are
+# built, so nothing under docs/reference is committed. The actual tag/publish
+# happens in release.yml (phase 2) once this PR is merged.
 
 on:
   workflow_dispatch:
@@ -53,18 +54,25 @@ jobs:
           git checkout -b "$BRANCH_NAME"
           echo "PREPARE_BRANCH=$BRANCH_NAME" >> $GITHUB_ENV
 
-      - name: Set version
-        run: |
-          sed -i "s/^version = .*/version = \"${{ inputs.version }}\"/" pyproject.toml
-
       - name: Setup Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
 
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.3"
+
+      - name: Set version
+        run: |
+          sed -i "s/^version = .*/version = \"${{ inputs.version }}\"/" pyproject.toml
+          # uv.lock records the project version, so update it too (CI syncs with --locked).
+          uv lock
+
       - name: Install docs dependencies
         run: |
-          pip install pydoc-markdown==4.8.2 mkdocs==1.6.1 mkdocs-material==9.7.6
+          uv sync --locked --group docs
 
       - name: Get previous version
         id: get_previous_version
@@ -78,14 +86,13 @@ jobs:
         run: |
           ./scripts/update_changelog.sh "${{ steps.get_previous_version.outputs.previous_version }}" "v${{ inputs.version }}"
 
-      - name: Build docs
+      - name: Check that the docs build
         run: |
-          pydoc-markdown
-          mkdocs build
+          uv run --no-sync zensical build --clean --strict
 
       - name: Commit and push changes
         run: |
-          git add docs/ pyproject.toml
+          git add docs/changelog.md pyproject.toml uv.lock
           git commit -m "Prepare release v${{ inputs.version }}"
           git push origin "$PREPARE_BRANCH"
 
@@ -95,4 +102,4 @@ jobs:
         run: |
           gh pr create --base main --head "$PREPARE_BRANCH" \
             --title "Prepare release v${{ inputs.version }}" \
-            --body "Version bump, regenerated docs and changelog for v${{ inputs.version }}. Merge this, then run the Release workflow against main to tag and publish."
+            --body "Version bump and changelog for v${{ inputs.version }}. Merge this, then run the Release workflow against main to tag and publish."
