@@ -12,6 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+"""Start, stop and connect to Memgraph instances run from a local binary or in Docker."""
 
 import socket
 import subprocess
@@ -45,11 +46,15 @@ WILDCARD_ADDRESS = "0.0.0.0"
 
 
 class DockerImage(Enum):
+    """Docker images that [`MemgraphInstanceDocker`][gqlalchemy.instance_runner.MemgraphInstanceDocker] can run."""
+
     MEMGRAPH = "memgraph/memgraph"
     MAGE = "memgraph/memgraph-mage"
 
 
 class DockerContainerStatus(Enum):
+    """Docker container statuses."""
+
     EXITED = "exited"
     PAUSED = "paused"
     RESTARTING = "restarting"
@@ -63,18 +68,17 @@ def wait_for_port(
     timeout: float = 5.0,
     backoff: int = 2,
 ) -> None:
-    """Wait for a TCP port to become available.
+    """Waits for a TCP port to accept connections.
 
     Args:
-        host: A string representing the IP address that is being checked.
-        port: A string representing the port that is being checked.
-        delay: A float that defines how long to wait between retries.
-        timeout: A float that defines how long to wait for the port.
-        backoff: An integer used for multiplying the delay.
+        host: The IP address to check.
+        port: The port to check.
+        delay: The first delay between retries in seconds.
+        timeout: How long to wait for the port in seconds.
+        backoff: The factor the delay is multiplied by after each retry.
 
     Raises:
-      TimeoutError: Raises an error when the host and port are not accepting
-        connections after the timeout period has passed.
+        GQLAlchemyWaitForPortError: If the port doesn't accept connections within `timeout`.
     """
     start_time = time.perf_counter()
     while True:
@@ -90,17 +94,16 @@ def wait_for_port(
 
 
 def wait_for_docker_container(container, delay: float = 0.01, timeout: float = 5.0, backoff: int = 2) -> None:
-    """Wait for a Docker container to enter the status `running`.
+    """Waits for a Docker container to reach the `running` status.
 
     Args:
-        container: The Docker container to wait for.
-        delay: A float that defines how long to wait between retries.
-        timeout: A float that defines how long to wait for the status.
-        backoff: An integer used for multiplying the delay.
+        container (docker.models.containers.Container): The Docker container to wait for.
+        delay: The first delay between retries in seconds.
+        timeout: How long to wait for the status in seconds.
+        backoff: The factor the delay is multiplied by after each retry.
 
     Raises:
-      TimeoutError: Raises an error when the container isn't running after the
-        timeout period has passed.
+        GQLAlchemyWaitForDockerError: If the container isn't running within `timeout`.
     """
     start_time = time.perf_counter()
     while container.status != DockerContainerStatus.RUNNING.value:
@@ -114,6 +117,19 @@ def wait_for_docker_container(container, delay: float = 0.01, timeout: float = 5
 
 
 class MemgraphInstance(ABC):
+    """Base class for running a Memgraph instance and connecting to it.
+
+    Use one of its subclasses,
+    [`MemgraphInstanceBinary`][gqlalchemy.instance_runner.MemgraphInstanceBinary] or
+    [`MemgraphInstanceDocker`][gqlalchemy.instance_runner.MemgraphInstanceDocker].
+
+    Args:
+        host: The address Memgraph listens on (`--bolt-address`) and the client connects to.
+        port: The Bolt port of Memgraph (`--bolt-port`).
+        config: Memgraph configuration flags, for example `{"--log-level": "TRACE"}`. `--bolt-port` and
+            `--bolt-address` are set from `port` and `host`.
+    """
+
     def __init__(
         self,
         host: str = WILDCARD_ADDRESS,
@@ -130,38 +146,55 @@ class MemgraphInstance(ABC):
 
     @property
     def memgraph(self) -> Memgraph:
+        """The [`Memgraph`][gqlalchemy.vendors.memgraph.Memgraph] client for this instance, created on first use."""
         if self._memgraph is None:
             self._memgraph = Memgraph(self.host, self.port)
 
         return self._memgraph
 
     def set_config(self, config: Dict[str, Union[str, int, bool]]) -> None:
+        """Updates the Memgraph configuration flags used the next time the instance starts.
+
+        Args:
+            config: The flags to add or change, for example `{"--log-level": "TRACE"}`.
+        """
         self.config.update(config)
 
     def connect(self) -> "Memgraph":
+        """Returns a client connected to the running instance.
+
+        Returns:
+            The [`Memgraph`][gqlalchemy.vendors.memgraph.Memgraph] client for this instance.
+
+        Raises:
+            GQLAlchemyWaitForConnectionError: If the instance isn't running.
+        """
         if not self.is_running():
             raise GQLAlchemyWaitForConnectionError
 
         return self.memgraph
 
     def start_and_connect(self, restart: bool = False) -> "Memgraph":
-        """Start the Memgraph instance and return the
-          connection object.
+        """Starts the Memgraph instance and returns a client connected to it.
 
-        Attributes:
-            restart: A bool indicating if the instance should be
-              restarted if it's already running.
+        Args:
+            restart: Whether to restart the instance if it's already running.
+
+        Returns:
+            The [`Memgraph`][gqlalchemy.vendors.memgraph.Memgraph] client for this instance.
+
+        Raises:
+            GQLAlchemyWaitForConnectionError: If the instance isn't running after it was started.
         """
         self.start(restart=restart)
 
         return self.connect()
 
     def start(self, restart: bool = False) -> None:
-        """Start the Memgraph instance.
+        """Starts the Memgraph instance.
 
-        Attributes:
-            restart: A bool indicating if the instance should be
-              restarted if it's already running.
+        Args:
+            restart: Whether to restart the instance if it's already running.
         """
         if not restart and self.is_running():
             return
@@ -170,7 +203,7 @@ class MemgraphInstance(ABC):
         self._start_instance()
 
     def stop(self) -> Any:
-        """Stop the Memgraph instance."""
+        """Stops the Memgraph instance if it's running."""
         if not self.is_running():
             return
 
@@ -178,6 +211,7 @@ class MemgraphInstance(ABC):
 
     @abstractmethod
     def is_running(self) -> bool:
+        """Returns `True` if the Memgraph instance is running."""
         pass
 
     @abstractmethod
@@ -190,14 +224,22 @@ class MemgraphInstance(ABC):
 
 
 class MemgraphInstanceBinary(MemgraphInstance):
-    """A class for managing Memgraph instances started from binary files on Unix
-    systems.
+    """Runs Memgraph from a binary on a Unix system.
 
-    Attributes:
-      binary_path: A string representing the path to a Memgraph binary
-        file.
-      user: A string representing the user that should start the Memgraph
-        process.
+    Args:
+        binary_path: The path to the Memgraph binary.
+        user: The user to run the Memgraph process as (with `runuser`). If empty, Memgraph runs as the current user.
+        **data (Any): The arguments of [`MemgraphInstance`][gqlalchemy.instance_runner.MemgraphInstance]: `host`, `port`
+            and `config`.
+
+    Examples:
+        ```python
+        from gqlalchemy.instance_runner import MemgraphInstanceBinary
+
+        instance = MemgraphInstanceBinary(host="127.0.0.1", port=7698, config={"--log-level": "TRACE"})
+        memgraph = instance.start_and_connect()
+        instance.stop()
+        ```
     """
 
     def __init__(self, binary_path: str = MEMGRAPH_DEFAULT_BINARY_PATH, user: str = "", **data) -> None:
@@ -225,17 +267,32 @@ class MemgraphInstanceBinary(MemgraphInstance):
         psutil.wait_procs(procs)
 
     def is_running(self) -> bool:
-        """Check if the Memgraph instance is still running."""
+        """Returns `True` if the Memgraph process is running."""
         return self.proc_mg is not None and self.proc_mg.poll() is None
 
 
 class MemgraphInstanceDocker(MemgraphInstance):
-    """A class for managing Memgraph instances started in Docker containers.
+    """Runs Memgraph in a Docker container.
 
-    Attributes:
-      docker_image: An enum representing the Docker image. Values:
-        `DockerImage.MEMGRAPH` and `DockerImage.MAGE`.
-      docker_image_tag: A string representing the tag of the Docker image.
+    Needs the `docker` extra (`pip install gqlalchemy[docker]`) and a running Docker daemon.
+
+    Args:
+        docker_image: The Docker image to run.
+        docker_image_tag: The tag of the Docker image.
+        **data (Any): The arguments of [`MemgraphInstance`][gqlalchemy.instance_runner.MemgraphInstance]: `host`, `port`
+            and `config`.
+
+    Raises:
+        ModuleNotFoundError: If the `docker` package isn't installed.
+
+    Examples:
+        ```python
+        from gqlalchemy.instance_runner import DockerImage, MemgraphInstanceDocker
+
+        instance = MemgraphInstanceDocker(docker_image=DockerImage.MEMGRAPH, docker_image_tag="latest", port=7687)
+        memgraph = instance.start_and_connect()
+        instance.stop()
+        ```
     """
 
     def __init__(
@@ -264,7 +321,7 @@ class MemgraphInstanceDocker(MemgraphInstance):
         return self._container.wait()
 
     def is_running(self) -> bool:
-        """Check if the Memgraph instance is still running."""
+        """Returns `True` if the Memgraph container is running."""
         if self._container is None:
             return False
 
