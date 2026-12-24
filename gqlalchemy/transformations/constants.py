@@ -1,3 +1,5 @@
+"""Property names and default labels shared by the graph translators."""
+
 LABELS_CONCAT = ":"
 LABEL = "label"
 EDGE_TYPE = "type"

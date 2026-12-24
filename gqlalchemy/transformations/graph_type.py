@@ -1,3 +1,5 @@
+"""The graph types the translators support, and the errors for graph types removed in GQLAlchemy 2.0."""
+
 from enum import Enum
 
 GraphType = Enum("GraphType", ["PYG", "NX"])

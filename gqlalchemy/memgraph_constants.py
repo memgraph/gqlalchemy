@@ -1,3 +1,6 @@
+"""Default Memgraph connection settings, read from the `MG_HOST`, `MG_PORT`, `MG_USERNAME`, `MG_PASSWORD`,
+`MG_ENCRYPT`, `MG_CLIENT_NAME` and `MG_LAZY` environment variables."""
+
 import os
 
 MG_HOST = os.getenv("MG_HOST", "127.0.0.1")
