@@ -4,7 +4,7 @@
     <a href="https://github.com/memgraph/gqlalchemy/actions"><img src="https://github.com/memgraph/gqlalchemy/workflows/Build%20and%20Test/badge.svg" /></a>
     <a href="https://github.com/memgraph/gqlalchemy/blob/main/LICENSE"><img src="https://img.shields.io/github/license/memgraph/gqlalchemy" /></a>
     <a href="https://pypi.org/project/gqlalchemy"><img src="https://img.shields.io/pypi/v/gqlalchemy" /></a>
-    <a href="https://github.com/psf/black"><img alt="Code style: black" src="https://img.shields.io/badge/code%20style-black-000000.svg"></a>
+    <a href="https://github.com/astral-sh/ruff"><img alt="Ruff" src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json"></a>
     <a href="https://memgraph.com/docs/gqlalchemy" alt="Documentation"><img src="https://img.shields.io/badge/documentation-GQLAlchemy-orange" /></a>
     <a href="https://github.com/memgraph/gqlalchemy/stargazers" alt="Stargazers"><img src="https://img.shields.io/github/stars/memgraph/gqlalchemy?style=social" /></a>
 </p>
@@ -17,7 +17,7 @@ An Object Graph Mapper or OGM provides a developer-friendly workflow that allows
 
 ### Prerequisites
 
-- **Python 3.10+**
+- **Python 3.11+**
 - [`pymgclient`](https://github.com/memgraph/pymgclient):
 
   - Install `pymgclient` [build prerequisites](https://memgraph.github.io/pymgclient/introduction.html#build-prerequisites)
@@ -28,7 +28,7 @@ An Object Graph Mapper or OGM provides a developer-friendly workflow that allows
   ```
 
 > [!NOTE]
-> GQLAlchemy is tested on Python `3.10` through `3.14` in CI. Some optional extras
+> GQLAlchemy is tested on Python `3.11` through `3.14` in CI. Some optional extras
 > (for example TensorFlow/TF-GNN stacks) are available only for a subset of Python
 > versions due to upstream wheel availability.
 
@@ -122,8 +122,8 @@ uv run pytest . -k "tfgnn"
 ## Development (how to build)
 
 ```bash
-uv run flake8 .
-uv run black .
+uv run ruff check .
+uv run ruff format .
 uv run pytest . -k "not slow and not extras"
 ```
 

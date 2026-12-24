@@ -15,7 +15,7 @@ source](installation.md#source). If you are using [Conda](https://docs.conda.io/
 
 !!! note
     GQLAlchemy supports modern Python versions (including Python `3.14`), with CI
-    coverage for `3.10` through `3.14`. Some optional extras may have narrower
+    coverage for `3.11` through `3.14`. Some optional extras may have narrower
     version support based on upstream dependencies.
 
 ### 2. Connect to Memgraph

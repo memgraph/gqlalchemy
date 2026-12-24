@@ -119,8 +119,9 @@ def parse_query_module_signature(signature: str) -> Tuple[List[Dict[str, str]], 
     end_arguments_parenthesis = signature.index(RIGHT_PARENTHESIS)
     arguments_field = signature[signature.index(LEFT_PARENTHESIS) + 1 : end_arguments_parenthesis]
     returns_field = signature[
-        signature.index(LEFT_PARENTHESIS, end_arguments_parenthesis)
-        + 1 : signature.index(RIGHT_PARENTHESIS, end_arguments_parenthesis + 1)
+        signature.index(LEFT_PARENTHESIS, end_arguments_parenthesis) + 1 : signature.index(
+            RIGHT_PARENTHESIS, end_arguments_parenthesis + 1
+        )
     ]
 
     arguments = parse_field(

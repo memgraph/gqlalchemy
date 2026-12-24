@@ -50,9 +50,9 @@ def test_get_or_create_node(database):
     assert streamer_other.totalViewCount == 7777
     assert streamer_other._labels == {"Streamer", "User"}
 
-    assert (
-        streamer_other._id == streamer._id
-    ), "Since the other streamer wasn't created, it should have the same underlying _id property."
+    assert streamer_other._id == streamer._id, (
+        "Since the other streamer wasn't created, it should have the same underlying _id property."
+    )
 
 
 @pytest.mark.parametrize("database", ["neo4j", "memgraph"], indirect=True)
