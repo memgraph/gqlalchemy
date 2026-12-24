@@ -7,7 +7,9 @@ env:
 
 on:
   pull_request:
-    types: synchronize
+    types: [opened, reopened, synchronize, ready_for_review]
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       run_linux:
@@ -43,19 +45,28 @@ on:
         type: boolean
         default: false
 
+# Jobs run on: PRs that are not drafts and pushes to main.
+# workflow_dispatch, and workflow_call from prepare-release.yml (where github.event_name is the
+# caller's, workflow_dispatch), run only the OS jobs selected with the run_* inputs.
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build_and_test_ubuntu:
-    if: ${{ (github.event_name != 'workflow_dispatch' && github.event.pull_request.draft == false) || ( github.event_name == 'workflow_dispatch' && inputs.run_linux == true ) }}
+    if: >-
+      ${{ (github.event_name == 'pull_request' && !github.event.pull_request.draft)
+          || github.event_name == 'push'
+          || (github.event_name == 'workflow_dispatch' && inputs.run_linux == true) }}
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+        python-version: ["3.11", "3.12", "3.13", "3.14"]
     env:
       OS: ubuntu-24.04
+      # uv would otherwise use the version in .python-version instead of the matrix one.
+      UV_PYTHON: ${{ matrix.python-version }}
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout Repository
@@ -122,7 +133,7 @@ jobs:
           docker logs neo4j-test 2>&1 | tail -30 || true
 
       - name: Install More Packages (Python <= 3.12)
-        if: ${{ matrix.python-version == '3.10' || matrix.python-version == '3.11' || matrix.python-version == '3.12' }}
+        if: ${{ matrix.python-version == '3.11' || matrix.python-version == '3.12' }}
         run: |
           ps aux | grep memgraph
           EXTRAS="--extra arrow --extra dgl --extra docker --extra dot --extra tfgnn"
@@ -149,12 +160,17 @@ jobs:
           # Keep TensorFlow/TF-GNN stacks off for 3.13+.
           uv sync --extra docker --extra dot --extra arrow
 
+      - name: Lint
+        run: |
+          uv run --no-sync ruff check .
+          uv run --no-sync ruff format --check .
+
       - name: Build wheel
         run: |
           uv build
 
       - name: Run Tests (Python <= 3.12)
-        if: ${{ matrix.python-version == '3.10' || matrix.python-version == '3.11' || matrix.python-version == '3.12' }}
+        if: ${{ matrix.python-version == '3.11' || matrix.python-version == '3.12' }}
         env:
           TF_USE_LEGACY_KERAS: "1"
         run: |
@@ -174,7 +190,7 @@ jobs:
           uv pip install --no-deps dist/*.whl
           # Copy tests outside the repo and run from there: this makes imports
           # resolve to the INSTALLED package (not the source tree) and skips the
-          # source-oriented pytest.ini addopts (black/flake8/cov) and testpaths.
+          # source-oriented pytest.ini addopts (cov) and testpaths.
           rm -rf "${RUNNER_TEMP}/wheel-test"
           mkdir -p "${RUNNER_TEMP}/wheel-test"
           cp -r tests "${RUNNER_TEMP}/wheel-test/"
@@ -186,7 +202,7 @@ jobs:
           cp gqlalchemy/query_modules/push_streams/* "${RUNNER_TEMP}/wheel-test/gqlalchemy/query_modules/push_streams/"
 
       - name: Test installed wheel (Python <= 3.12)
-        if: ${{ matrix.python-version == '3.10' || matrix.python-version == '3.11' || matrix.python-version == '3.12' }}
+        if: ${{ matrix.python-version == '3.11' || matrix.python-version == '3.12' }}
         env:
           TF_USE_LEGACY_KERAS: "1"
         working-directory: ${{ runner.temp }}/wheel-test
@@ -218,8 +234,17 @@ jobs:
   # (where the ones that need a cluster skip themselves).
   routing_ha:
     name: Routing against an HA cluster
-    # Not on PRs from forks: they get no licence and must not run on our own machines.
-    if: ${{ !github.event.pull_request.head.repo.fork && ((github.event_name != 'workflow_dispatch' && github.event.pull_request.draft == false) || (github.event_name == 'workflow_dispatch' && inputs.run_linux == true)) }}
+    # Only in this repository (forks have no self-hosted runners), and not on PRs from forks: they
+    # get no licence and must not run on our own machines. Not on Dependabot PRs either: they get
+    # no repository secrets, so the licence fetch would fail. Dependency updates are covered by
+    # the run on main after merging.
+    if: >-
+      ${{ github.repository == 'memgraph/gqlalchemy'
+          && !github.event.pull_request.head.repo.fork
+          && github.event.pull_request.user.login != 'dependabot[bot]'
+          && ((github.event_name == 'pull_request' && !github.event.pull_request.draft)
+              || github.event_name == 'push'
+              || (github.event_name == 'workflow_dispatch' && inputs.run_linux == true)) }}
     runs-on: [self-hosted, Linux, X64, Ubuntu24.04]
     steps:
       - name: Checkout Repository
@@ -267,14 +292,19 @@ jobs:
         run: bash scripts/ha_cluster.sh stop || echo "HA cluster does not exist"
 
   build_and_test_windows:
-    if: ${{ (github.event_name != 'workflow_dispatch' && github.event.pull_request.draft == false) || ( github.event_name == 'workflow_dispatch' && inputs.run_windows == true ) }}
+    if: >-
+      ${{ (github.event_name == 'pull_request' && !github.event.pull_request.draft)
+          || github.event_name == 'push'
+          || (github.event_name == 'workflow_dispatch' && inputs.run_windows == true) }}
     continue-on-error: true
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+        python-version: ["3.11", "3.12", "3.13", "3.14"]
     env:
       OS: windows-latest
+      # uv would otherwise use the version in .python-version instead of the matrix one.
+      UV_PYTHON: ${{ matrix.python-version }}
     runs-on: windows-latest
     steps:
       - name: Checkout Repository
@@ -416,8 +446,14 @@ jobs:
           overwrite: true
 
   build_and_test_macos:
-    if: ${{ (github.event_name != 'workflow_dispatch' && github.event.pull_request.draft == false) || ( github.event_name == 'workflow_dispatch' && inputs.run_macos == true ) }}
+    if: >-
+      ${{ (github.event_name == 'pull_request' && !github.event.pull_request.draft)
+          || github.event_name == 'push'
+          || (github.event_name == 'workflow_dispatch' && inputs.run_macos == true) }}
     runs-on: macos-latest
+    env:
+      # uv would otherwise use the version in .python-version.
+      UV_PYTHON: "3.14"
     steps:
       - name: Checkout Repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

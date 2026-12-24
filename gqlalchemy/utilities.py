@@ -133,10 +133,10 @@ def to_cypher_value(value: Any, config: NetworkXCypherConfig = None) -> str:
     if isinstance(value, time):
         return f"{datetimeKwMapping[value_type]}('{value.isoformat()}')"
 
-    if value_type == str and value.lower() in ["true", "false", "null"]:
+    if value_type is str and value.lower() in ["true", "false", "null"]:
         return value
 
-    if value_type == float and math.isnan(value):
+    if value_type is float and math.isnan(value):
         if config.nan_handler == NanValuesHandle.THROW_EXCEPTION:
             raise NanException("Nan values are not allowed!")
 
@@ -148,7 +148,7 @@ def to_cypher_value(value: Any, config: NetworkXCypherConfig = None) -> str:
     if value_type in [list, set, tuple, np.ndarray]:
         return f"[{', '.join(map(to_cypher_value, value))}]"
 
-    if value_type == dict:
+    if value_type is dict:
         lines = ", ".join(f"{k}: {to_cypher_value(v)}" for k, v in value.items())
         return f"{{{lines}}}"
 

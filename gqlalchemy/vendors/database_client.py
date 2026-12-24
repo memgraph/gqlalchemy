@@ -149,7 +149,7 @@ class DatabaseClient(ABC):
         set to the values in the `node` object.
         """
         return self.execute_and_fetch(
-            f"MATCH (node: {node._label})" f" WHERE {node._get_cypher_unique_fields_or_block('node')}" f" RETURN node;"
+            f"MATCH (node: {node._label}) WHERE {node._get_cypher_unique_fields_or_block('node')} RETURN node;"
         )
 
     def get_variable_assume_one(self, query_result: Iterator[Dict[str, Any]], variable_name: str) -> Any:

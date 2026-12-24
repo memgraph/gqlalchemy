@@ -15,6 +15,7 @@
 import os
 import subprocess
 import sys
+import tomllib
 import zipfile
 import shutil
 from pathlib import Path
@@ -24,14 +25,6 @@ import pytest
 ROOT_DIR = Path(__file__).resolve().parents[1]
 
 # Read version and requires-python from pyproject.toml
-if sys.version_info >= (3, 11):
-    import tomllib
-else:
-    try:
-        import tomllib
-    except ImportError:
-        import tomli as tomllib  # noqa: F401
-
 with open(ROOT_DIR / "pyproject.toml", "rb") as f:
     _pyproject = tomllib.load(f)
 
