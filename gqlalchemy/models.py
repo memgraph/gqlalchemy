@@ -787,9 +787,10 @@ class GraphObject(BaseModel):
                 "user.name = 'John' AND user.age = 34"
         """
         cypher_fields = []
-        for field in _get_model_fields(type(self)):
+        for field, field_definition in _get_model_fields(type(self)).items():
             value = getattr(self, field)
-            if value is not None:
+            attributes = _get_field_attrs(field_definition)
+            if value is not None and not attributes.get("on_disk", False):
                 cypher_fields.append(f"{variable_name}.{field} = {self.escape_value(value)}")
 
         return " " + operator.join(cypher_fields) + " "

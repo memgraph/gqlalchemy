@@ -324,6 +324,8 @@ class DatabaseClient(ABC):
     def load_node_with_all_properties(self, node: Node) -> Optional[Node]:
         """Loads the node whose label and property values are all equal to those of `node`.
 
+        Properties defined with `Field(on_disk=True)` are ignored because they aren't stored in the graph database.
+
         Args:
             node: The node to load.
 
@@ -333,9 +335,9 @@ class DatabaseClient(ABC):
         Raises:
             GQLAlchemyError: If no matching node or more than one matching node is found.
         """
-        results = self.execute_and_fetch(
-            f"MATCH (node: {node._label}) WHERE {node._get_cypher_fields_and_block('node')} RETURN node;"
-        )
+        properties_block = node._get_cypher_fields_and_block("node").strip()
+        where_clause = f" WHERE {properties_block}" if properties_block else ""
+        results = self.execute_and_fetch(f"MATCH (node: {node._label}){where_clause} RETURN node;")
         return self.get_variable_assume_one(results, "node")
 
     def load_node_with_id(self, node: Node) -> Optional[Node]:
