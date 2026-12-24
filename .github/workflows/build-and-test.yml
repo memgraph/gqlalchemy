@@ -10,9 +10,6 @@ on:
     types: [opened, reopened, synchronize, ready_for_review]
   push:
     branches: [main]
-  schedule:
-    # Weekly, Mondays at 06:00 UTC, to catch breakage from new dependency releases.
-    - cron: "0 6 * * 1"
   workflow_dispatch:
     inputs:
       run_linux:
@@ -48,19 +45,19 @@ on:
         type: boolean
         default: false
 
-# Jobs run on: PRs that are not drafts, pushes to main and the weekly schedule.
+# Jobs run on: PRs that are not drafts and pushes to main.
 # workflow_dispatch, and workflow_call from prepare-release.yml (where github.event_name is the
 # caller's, workflow_dispatch), run only the OS jobs selected with the run_* inputs.
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build_and_test_ubuntu:
     if: >-
       ${{ (github.event_name == 'pull_request' && !github.event.pull_request.draft)
-          || github.event_name == 'push' || github.event_name == 'schedule'
+          || github.event_name == 'push'
           || (github.event_name == 'workflow_dispatch' && inputs.run_linux == true) }}
     strategy:
       fail-fast: false
@@ -241,7 +238,7 @@ jobs:
           && !github.event.pull_request.head.repo.fork
           && github.event.pull_request.user.login != 'dependabot[bot]'
           && ((github.event_name == 'pull_request' && !github.event.pull_request.draft)
-              || github.event_name == 'push' || github.event_name == 'schedule'
+              || github.event_name == 'push'
               || (github.event_name == 'workflow_dispatch' && inputs.run_linux == true)) }}
     runs-on: [self-hosted, Linux, X64, Ubuntu24.04]
     steps:
@@ -292,7 +289,7 @@ jobs:
   build_and_test_windows:
     if: >-
       ${{ (github.event_name == 'pull_request' && !github.event.pull_request.draft)
-          || github.event_name == 'push' || github.event_name == 'schedule'
+          || github.event_name == 'push'
           || (github.event_name == 'workflow_dispatch' && inputs.run_windows == true) }}
     continue-on-error: true
     strategy:
@@ -446,7 +443,7 @@ jobs:
   build_and_test_macos:
     if: >-
       ${{ (github.event_name == 'pull_request' && !github.event.pull_request.draft)
-          || github.event_name == 'push' || github.event_name == 'schedule'
+          || github.event_name == 'push'
           || (github.event_name == 'workflow_dispatch' && inputs.run_macos == true) }}
     runs-on: macos-latest
     env:

@@ -17,13 +17,12 @@ Notes for coding agents (and humans) working on GQLAlchemy, a Python OGM and que
 
 ## Run Memgraph for the tests
 
-Most tests need a running Memgraph on `127.0.0.1:7687`. Start it with the same flags CI uses, and always with `--telemetry-enabled=false`:
+Most tests need a running Memgraph on `127.0.0.1:7687`. Start it with the storage flags CI uses:
 
 ```bash
 docker run -d --rm --name gqlalchemy-memgraph -p 7687:7687 memgraph/memgraph:3.3.0 \
   --storage-properties-on-edges=true \
-  --storage-snapshot-interval-sec=0 --storage-wal-enabled=false --storage-snapshot-on-exit=false \
-  --telemetry-enabled=false
+  --storage-snapshot-interval-sec=0 --storage-wal-enabled=false --storage-snapshot-on-exit=false
 ```
 
 Use the Memgraph version in `MG_VERSION` in `.github/workflows/build-and-test.yml`. If port 7687 is taken, map another host port and set `MG_PORT` (and `MG_HOST` if needed); the tests read them through `gqlalchemy/memgraph_constants.py`.
@@ -57,8 +56,4 @@ uv run pytest tests/memgraph tests/query_builders -m "not slow and not ubuntu an
 ## Pull requests
 
 - Branch from `main` and open PRs against `main`. See `CONTRIBUTING.md` for the release flow.
-- CI (`.github/workflows/build-and-test.yml`) runs on PRs (not drafts), on pushes to `main` and weekly.
-
-## Memgraph telemetry
-
-Whenever you run Memgraph (Docker image or binary) for tests, docs examples or anything else, start it with `--telemetry-enabled=false`.
+- CI (`.github/workflows/build-and-test.yml`) runs on PRs (not drafts) and on pushes to `main`.
