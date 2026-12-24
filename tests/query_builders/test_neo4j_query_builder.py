@@ -61,6 +61,17 @@ class TestNeo4jBaseClasses:
 
         mock.assert_called_with(expected_query)
 
+    def test_base_class_foreach_multiple_update_clauses(self, neo4j):
+        query_builder = Foreach(
+            variable="i", expression="[1]", update_clauses=["CREATE (a)", "CREATE (b)"], connection=neo4j
+        )
+        expected_query = " FOREACH ( i IN [1] | CREATE (a) CREATE (b) ) "
+
+        with patch.object(Neo4j, "execute", return_value=None) as mock:
+            query_builder.execute()
+
+        mock.assert_called_with(expected_query)
+
     def test_base_class_match(self, neo4j):
         query_builder = Match(connection=neo4j).node(variable="n").return_(results="n")
         expected_query = " MATCH (n) RETURN n "
@@ -117,6 +128,24 @@ class TestNeo4jBaseClasses:
     def test_base_class_with_tuple(self, neo4j):
         query_builder = With(results=("10", "n"), connection=neo4j).return_(results=("n", ""))
         expected_query = " WITH 10 AS n RETURN n "
+
+        with patch.object(Neo4j, "execute_and_fetch", return_value=None) as mock:
+            query_builder.execute()
+
+        mock.assert_called_with(expected_query)
+
+    def test_base_class_with_empty(self, neo4j):
+        query_builder = With(connection=neo4j).return_()
+        expected_query = " WITH * RETURN * "
+
+        with patch.object(Neo4j, "execute_and_fetch", return_value=None) as mock:
+            query_builder.execute()
+
+        mock.assert_called_with(expected_query)
+
+    def test_base_class_return_empty(self, neo4j):
+        query_builder = Return(connection=neo4j)
+        expected_query = " RETURN * "
 
         with patch.object(Neo4j, "execute_and_fetch", return_value=None) as mock:
             query_builder.execute()

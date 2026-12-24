@@ -479,6 +479,15 @@ class TestMemgraphBaseClasses:
 
         mock.assert_called_with(expected_query)
 
+    def test_base_class_foreach_multiple_update_clauses(self):
+        query_builder = Foreach(variable="i", expression="[1]", update_clauses=["CREATE (a)", "CREATE (b)"])
+        expected_query = " FOREACH ( i IN [1] | CREATE (a) CREATE (b) ) "
+
+        with patch.object(Memgraph, "execute", return_value=None) as mock:
+            query_builder.execute()
+
+        mock.assert_called_with(expected_query)
+
     def test_base_class_match(self):
         query_builder = Match().node(variable="n").return_(results="n")
         expected_query = " MATCH (n) RETURN n "
@@ -534,6 +543,24 @@ class TestMemgraphBaseClasses:
     def test_base_class_with_tuple(self):
         query_builder = With(results=("10", "n")).return_(results=("n", ""))
         expected_query = " WITH 10 AS n RETURN n "
+
+        with patch.object(Memgraph, "execute_and_fetch", return_value=None) as mock:
+            query_builder.execute()
+
+        mock.assert_called_with(expected_query)
+
+    def test_base_class_with_empty(self):
+        query_builder = With().return_()
+        expected_query = " WITH * RETURN * "
+
+        with patch.object(Memgraph, "execute_and_fetch", return_value=None) as mock:
+            query_builder.execute()
+
+        mock.assert_called_with(expected_query)
+
+    def test_base_class_return_empty(self):
+        query_builder = Return()
+        expected_query = " RETURN * "
 
         with patch.object(Memgraph, "execute_and_fetch", return_value=None) as mock:
             query_builder.execute()

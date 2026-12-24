@@ -1738,6 +1738,17 @@ class TestMemgraphNeo4jQueryBuilder:
 
         mock.assert_called_with(expected_query)
 
+    def test_foreach_update_clause_set(self, vendor):
+        query = (
+            vendor[1].match().node(variable="n").foreach(variable="i", expression="[1]", update_clause={"CREATE (a)"})
+        )
+        expected_query = " MATCH (n) FOREACH ( i IN [1] | CREATE (a) ) "
+
+        with patch.object(vendor[0], "execute", return_value=None) as mock:
+            query.execute()
+
+        mock.assert_called_with(expected_query)
+
     def test_foreach_nested(self, vendor):
         create_query = QueryBuilder().create().node(variable="u", prop=CypherVariable(name="j"))
         nested_query = QueryBuilder().foreach(
