@@ -67,8 +67,20 @@ extend-exclude = ["*.md"]
 
 [tool.ruff.lint]
 # The rule set flake8 ran before (pycodestyle, pyflakes, mccabe) with the same ignores.
-select = ["E", "F", "W", "C90"]
+# D1: public modules, packages, classes, methods, functions and nested classes need a docstring
+# (they make up the API reference). Magic methods and __init__ are left out: Google style
+# documents the constructor arguments in the class docstring.
+select = ["E", "F", "W", "C90", "D100", "D101", "D102", "D103", "D104", "D106"]
 ignore = ["E203", "E266", "E501", "F541"]
+
+[tool.ruff.lint.per-file-ignores]
+# Docstrings are only required in the package. The push_streams files are query modules
+# loaded into Memgraph, not part of the Python API.
+"!gqlalchemy/**" = ["D"]
+"gqlalchemy/query_modules/push_streams/*" = ["D"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
 
 [tool.ruff.lint.mccabe]
 max-complexity = 18
