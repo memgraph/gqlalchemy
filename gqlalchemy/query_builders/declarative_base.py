@@ -156,18 +156,24 @@ class CreatePartialQuery(PartialQuery):
 
 
 class OnCreatePartialQuery(PartialQuery):
+    """An ON CREATE clause."""
+
     def __init__(self):
         super().__init__(DeclarativeBaseTypes.ON_CREATE)
 
     def construct_query(self) -> str:
+        """Returns `ON CREATE`."""
         return " ON CREATE "
 
 
 class OnMatchPartialQuery(PartialQuery):
+    """An ON MATCH clause."""
+
     def __init__(self):
         super().__init__(DeclarativeBaseTypes.ON_MATCH)
 
     def construct_query(self) -> str:
+        """Returns `ON MATCH`."""
         return " ON MATCH "
 
 
@@ -715,8 +721,8 @@ class DeclarativeBase(ABC):
         Example:
             Set a property only when the node is created:
 
-            Python: `merge().node(variable='n', labels='Person').where(item='n.name', operator=Operator.EQUAL, literal='Ana').on_create().set_(item='n.created', operator=Operator.ASSIGNMENT, literal=True).return_().execute()`
-            Cypher: `MERGE (n:Person) WHERE n.name = 'Ana' ON CREATE SET n.created = true RETURN *;`
+            Python: `merge().node(variable='n', labels='Person', name='Ana').on_create().set_(item='n.created', operator=Operator.ASSIGNMENT, literal=True).return_().execute()`
+            Cypher: `MERGE (n:Person {name: 'Ana'}) ON CREATE SET n.created = true RETURN *;`
         """
         self._query.append(OnCreatePartialQuery())
 
@@ -732,8 +738,8 @@ class DeclarativeBase(ABC):
         Example:
             Set a property only when the node already exists:
 
-            Python: `merge().node(variable='n', labels='Person').where(item='n.name', operator=Operator.EQUAL, literal='Ana').on_match().set_(item='n.seen', operator=Operator.ASSIGNMENT, literal=True).return_().execute()`
-            Cypher: `MERGE (n:Person) WHERE n.name = 'Ana' ON MATCH SET n.seen = true RETURN *;`
+            Python: `merge().node(variable='n', labels='Person', name='Ana').on_match().set_(item='n.seen', operator=Operator.ASSIGNMENT, literal=True).return_().execute()`
+            Cypher: `MERGE (n:Person {name: 'Ana'}) ON MATCH SET n.seen = true RETURN *;`
         """
         self._query.append(OnMatchPartialQuery())
 
