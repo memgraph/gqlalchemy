@@ -23,12 +23,15 @@ from gqlalchemy.transformations.constants import PYG_ID, DEFAULT_NODE_LABEL, DEF
 from gqlalchemy.utilities import to_cypher_value
 from tests.transformations.common import execute_queries
 
-PyGTranslator = pytest.importorskip("gqlalchemy.transformations.translators.pyg_translator.PyGTranslator")
-Data = pytest.importorskip("torch_geometric.data.Data")
-HeteroData = pytest.importorskip("torch_geometric.data.HeteroData")
-FakeDataset = pytest.importorskip("torch_geometric.datasets.FakeDataset")
-FakeHeteroDataset = pytest.importorskip("torch_geometric.datasets.FakeHeteroDataset")
+# pytest.importorskip takes a module name, not a module.attribute path.
 torch = pytest.importorskip("torch")
+torch_geometric_data = pytest.importorskip("torch_geometric.data")
+torch_geometric_datasets = pytest.importorskip("torch_geometric.datasets")
+PyGTranslator = pytest.importorskip("gqlalchemy.transformations.translators.pyg_translator").PyGTranslator
+Data = torch_geometric_data.Data
+HeteroData = torch_geometric_data.HeteroData
+FakeDataset = torch_geometric_datasets.FakeDataset
+FakeHeteroDataset = torch_geometric_datasets.FakeHeteroDataset
 
 pytestmark = [pytest.mark.extras, pytest.mark.pyg]
 

@@ -83,7 +83,7 @@ def test_export_simple_graph(memgraph):
     queries.append(f"MATCH (n:Node {{id: 4}}), (m:Node {{id: 2}}) CREATE (n)-[r:CONNECTION {{edge_id: 7}}]->(m)")
     queries.append(f"MATCH (n:Node {{id: 3}}), (m:Node {{id: 1}}) CREATE (n)-[r:CONNECTION {{edge_id: 8}}]->(m)")
     execute_queries(memgraph, queries)
-    # Translate to DGL graph
+    # Translate to NetworkX graph
     translator = NxTranslator()
     graph = translator.get_instance()
     assert graph.number_of_edges() == 8
@@ -109,7 +109,7 @@ def test_export_simple_graph_isolated_nodes(memgraph):
     queries.append(f"MATCH (n:Node {{id: 4}}), (m:Node {{id: 2}}) CREATE (n)-[r:CONNECTION {{edge_id: 7}}]->(m)")
     queries.append(f"MATCH (n:Node {{id: 3}}), (m:Node {{id: 1}}) CREATE (n)-[r:CONNECTION {{edge_id: 8}}]->(m)")
     execute_queries(memgraph, queries)
-    # Translate to DGL graph
+    # Translate to NetworkX graph
     translator = NxTranslator()
     graph = translator.get_instance()
     assert graph.number_of_edges() == 8
