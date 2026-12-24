@@ -161,7 +161,7 @@ class NetworkXCypherBuilder:
     def _create_node(self, nx_id: int, properties: Dict[str, Any]) -> str:
         """Returns Cypher query for node creation."""
         if "id" not in properties:
-            properties["id"] = nx_id
+            properties = {**properties, "id": nx_id}
         labels_str = to_cypher_labels(properties.get(NetworkXGraphConstants.LABELS, ""))
         properties_without_labels = {k: v for k, v in properties.items() if k != NetworkXGraphConstants.LABELS}
         properties_str = to_cypher_properties(properties_without_labels, self._config)
@@ -178,7 +178,7 @@ class NetworkXCypherBuilder:
     ) -> str:
         """Returns Cypher query for edge creation."""
         edge_type = to_cypher_labels(properties.get(NetworkXGraphConstants.TYPE, "TO"))
-        properties.pop(NetworkXGraphConstants.TYPE, None)
+        properties = {k: v for k, v in properties.items() if k != NetworkXGraphConstants.TYPE}
         properties_str = to_cypher_properties(properties, self._config)
         from_label_str = to_cypher_labels(from_label)
         to_label_str = to_cypher_labels(to_label)
@@ -228,6 +228,11 @@ class NxTranslator(Translator):
         client_name: str = MG_CLIENT_NAME,
         lazy: bool = MG_LAZY,
     ) -> None:
+        self.host = host
+        self.port = port
+        self.username = username
+        self.password = password
+        self.encrypted = encrypted
         self.__all__ = ("nx_to_cypher", "nx_graph_to_memgraph_parallel")
         super().__init__(host, port, username, password, encrypted, client_name, lazy)
 
@@ -282,9 +287,7 @@ class NxTranslator(Translator):
             )
 
         for query_group in query_groups:
-            self._start_parallel_execution(
-                query_group, self.host, self.port, self.username, self.password, self.encrypted
-            )
+            self._start_parallel_execution(query_group)
 
     def _start_parallel_execution(self, queries_gen: Iterator[str]) -> None:
         num_of_processes = mp.cpu_count() // 2
