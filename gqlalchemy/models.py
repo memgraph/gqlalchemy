@@ -11,6 +11,12 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+"""Object-graph mapping (OGM) models.
+
+Defines the base classes for nodes, relationships and paths, the `Field` function for their properties, and the
+definitions of indexes, constraints, streams and triggers.
+"""
+
 import warnings
 from abc import ABC, abstractmethod
 from collections import defaultdict
@@ -37,6 +43,8 @@ UNION_ORIGINS = (Union, types.UnionType) if hasattr(types, "UnionType") else (Un
 
 
 class DatetimeKeywords(Enum):
+    """Names of the Cypher functions used to write temporal values in queries."""
+
     DURATION = "duration"
     LOCALTIME = "localTime"
     LOCALDATETIME = "localDateTime"
@@ -109,7 +117,45 @@ def _allows_none(annotation: Any) -> bool:
 
 
 def Field(default=..., **kwargs):  # noqa N802
-    """Pydantic Field wrapper that stores custom OGM metadata in json_schema_extra."""
+    """Defines a property of a `Node` or `Relationship` model.
+
+    Wraps pydantic's `Field`. The GQLAlchemy-specific keyword arguments below are stored in the field's
+    `json_schema_extra`; all other arguments are passed to pydantic's `Field` unchanged. Indexes and constraints are
+    created in the database when the class that has the field is defined.
+
+    Args:
+        default (Any): The default value of the property. Leave it out to make the property required.
+
+    Keyword Args:
+        index (bool): If `True`, creates a label-property index on the property.
+        unique (bool): If `True`, creates a uniqueness constraint on the property. `Node.save` and `Node.load`
+            also use unique properties to find the node in the database.
+        exists (bool): If `True`, creates an existence constraint on the property. `exist` is accepted as an alias.
+        db (Memgraph): The database to create the index and constraints in. Needed for `index`, `unique` and
+            `exists` unless the class is defined with `db`.
+        on_disk (bool): If `True`, the property is stored as text in the on-disk property database (see
+            [`SQLitePropertyDatabase`][gqlalchemy.disk_storage.SQLitePropertyDatabase]) instead of in the graph
+            database.
+        label (str): The label to create the index and constraints on. Defaults to the label of the class.
+        **kwargs (Any): Any other argument of pydantic's `Field`.
+
+    Returns:
+        (FieldInfo): The pydantic field definition.
+
+    Example:
+        ```python
+        from typing import Optional
+
+        from gqlalchemy import Field, Memgraph, Node
+
+        db = Memgraph()
+
+        class User(Node):
+            id: str = Field(index=True, unique=True, db=db)
+            username: str = Field(exists=True, db=db)
+            bio: Optional[str] = Field(default=None, on_disk=True)
+        ```
+    """
     json_schema_extra = kwargs.pop("json_schema_extra", None)
     extras = dict(json_schema_extra or {})
 
@@ -138,7 +184,13 @@ def _format_timedelta(duration: timedelta) -> str:
 
 
 class TriggerEventType:
-    """An enum representing types of trigger events."""
+    """Events that can fire a trigger.
+
+    Attributes:
+        CREATE: Fires when objects are created.
+        UPDATE: Fires when objects are updated.
+        DELETE: Fires when objects are deleted.
+    """
 
     CREATE = "CREATE"
     UPDATE = "UPDATE"
@@ -146,14 +198,16 @@ class TriggerEventType:
 
     @classmethod
     def list(cls):
+        """Returns all trigger event types."""
         return [cls.CREATE, cls.UPDATE, cls.DELETE]
 
 
 class TriggerEventObject:
-    """An enum representing types of trigger objects.
+    """Objects whose events can fire a trigger.
 
-    NODE -> `()`
-    RELATIONSHIP -> `-->`
+    Attributes:
+        NODE: Nodes, written `()` in the trigger query.
+        RELATIONSHIP: Relationships, written `-->` in the trigger query.
     """
 
     NODE = "()"
@@ -161,15 +215,16 @@ class TriggerEventObject:
 
     @classmethod
     def list(cls):
+        """Returns all trigger event objects."""
         return [cls.NODE, cls.RELATIONSHIP]
 
 
 class TriggerExecutionPhase:
-    """An enum representing types of trigger objects.
+    """Phases in which a trigger runs, relative to the commit of the transaction that fired it.
 
-    Enum:
-        BEFORE
-        AFTER
+    Attributes:
+        BEFORE: Runs before the transaction is committed.
+        AFTER: Runs after the transaction is committed.
     """
 
     BEFORE = "BEFORE"
@@ -177,23 +232,26 @@ class TriggerExecutionPhase:
 
 
 class FieldAttrsConstants:
+    """Names of the `Field` arguments that create an index or a constraint."""
+
     INDEX = "index"
     EXISTS = "exists"
     UNIQUE = "unique"
 
     @classmethod
     def list(cls):
+        """Returns the names of all `Field` arguments that create an index or a constraint."""
         return [cls.INDEX, cls.EXISTS, cls.UNIQUE]
 
 
 class IndexType:
-    """An enum representing different types of indexes.
+    """Types of Memgraph indexes.
 
-    Enum:
-        LABEL_INDEX_TYPE
-        EDGE_INDEX_TYPE
-        EDGE_GLOBAL_INDEX_TYPE
-        POINT_INDEX_TYPE
+    Attributes:
+        LABEL_INDEX_TYPE: A label or label-property index, created with `CREATE INDEX ON`.
+        EDGE_INDEX_TYPE: An edge-type or edge-type-property index, created with `CREATE EDGE INDEX ON`.
+        EDGE_GLOBAL_INDEX_TYPE: A global edge-property index, created with `CREATE GLOBAL EDGE INDEX ON`.
+        POINT_INDEX_TYPE: A point index, created with `CREATE POINT INDEX ON`.
     """
 
     LABEL_INDEX_TYPE = "LABEL_INDEX_TYPE"
@@ -204,16 +262,42 @@ class IndexType:
 
 @dataclass(frozen=True, eq=True)
 class Index(ABC):
+    """Base class for index definitions.
+
+    Attributes:
+        label: The label (or edge type) the index is on.
+        property: The property, or a tuple of properties for a composite index. `None` for a label index.
+    """
+
     label: Optional[str] = None
     property: Optional[Union[str, Tuple[str, ...]]] = None
 
     @abstractmethod
     def to_cypher(self) -> str:
+        """Returns the part of the index query that follows `ON`."""
         pass
 
 
 @dataclass(frozen=True, eq=True)
 class MemgraphIndex(Index):
+    """An index in Memgraph.
+
+    For a label index, a `property` given as a list is converted to a string (one property) or a tuple.
+
+    Attributes:
+        index_type: The type of the index, one of the [`IndexType`][gqlalchemy.models.IndexType] values.
+
+    Example:
+        ```python
+        from gqlalchemy import Memgraph
+        from gqlalchemy.models import MemgraphIndex
+
+        db = Memgraph()
+        db.create_index(MemgraphIndex("Person", "name"))
+        # CREATE INDEX ON :Person(name);
+        ```
+    """
+
     index_type: Optional[IndexType] = IndexType.LABEL_INDEX_TYPE
 
     def __post_init__(self):
@@ -222,6 +306,7 @@ class MemgraphIndex(Index):
             object.__setattr__(self, "property", normalized_property)
 
     def to_cypher(self) -> str:
+        """Returns the part of the index query that follows `ON`, for example `:Person(name)` or `:Person`."""
         # Memgraph will throw Cypher syntaxt error if self.property and self.label are both None
         # Memgraph will throw Cypher syntaxt error if self.property is None and self.index_type is POINT
         # Memgraph will throw Cypher syntaxt error if label is None and self.index_type is not EDGE_GLOBAL
@@ -248,27 +333,49 @@ class MemgraphIndex(Index):
 
 @dataclass(frozen=True, eq=True)
 class Neo4jIndex(Index):
+    """An index in Neo4j.
+
+    Attributes:
+        type: The index type, as reported by Neo4j.
+        uniqueness: The uniqueness of the index, as reported by Neo4j.
+    """
+
     type: Optional[str] = None
     uniqueness: Optional[str] = None
 
     def to_cypher(self) -> str:
+        """Returns the part of the index query that follows `ON`, for example `:Person(name)` or `:Person`."""
         return f":{self.label}{f'({self.property})' if self.property else ''}"
 
 
 @dataclass(frozen=True, eq=True)
 class Constraint(ABC):
+    """Base class for constraint definitions.
+
+    Attributes:
+        label: The label the constraint is on.
+    """
+
     label: str
 
     @abstractmethod
     def to_cypher(self) -> str:
+        """Returns the part of the constraint query that follows `ON`."""
         pass
 
 
 @dataclass(frozen=True, eq=True)
 class MemgraphConstraintUnique(Constraint):
+    """A uniqueness constraint in Memgraph.
+
+    Attributes:
+        property: The property, or a tuple of properties for a composite constraint.
+    """
+
     property: Union[str, Tuple]
 
     def to_cypher(self) -> str:
+        """Returns the constraint query part after `ON`, for example `(n:Person) ASSERT n.id IS UNIQUE`."""
         properties_str = ""
         if isinstance(self.property, (tuple, set, list)):
             properties_str = ", ".join([f"n.{prop}" for prop in self.property])
@@ -279,17 +386,31 @@ class MemgraphConstraintUnique(Constraint):
 
 @dataclass(frozen=True, eq=True)
 class MemgraphConstraintExists(Constraint):
+    """An existence constraint in Memgraph.
+
+    Attributes:
+        property: The property that must exist.
+    """
+
     property: str
 
     def to_cypher(self) -> str:
+        """Returns the constraint query part after `ON`, for example `(n:Person) ASSERT EXISTS (n.id)`."""
         return f"(n:{self.label}) ASSERT EXISTS (n.{self.property})"
 
 
 @dataclass(frozen=True, eq=True)
 class Neo4jConstraintUnique(Constraint):
+    """A uniqueness constraint in Neo4j.
+
+    Attributes:
+        property: The property, or a tuple of properties for a composite constraint.
+    """
+
     property: Union[str, Tuple]
 
     def to_cypher(self) -> str:
+        """Returns the constraint query part after `ON`, for example `(n:Person) ASSERT n.id IS UNIQUE`."""
         properties_str = ""
         if isinstance(self.property, (tuple, set, list)):
             properties_str = ", ".join([f"n.{prop}" for prop in self.property])
@@ -300,34 +421,61 @@ class Neo4jConstraintUnique(Constraint):
 
 @dataclass(frozen=True, eq=True)
 class Neo4jConstraintExists(Constraint):
+    """An existence constraint in Neo4j.
+
+    Attributes:
+        property: The property that must exist.
+    """
+
     property: str
 
     def to_cypher(self) -> str:
+        """Returns the constraint query part after `ON`, for example `(n:Person) ASSERT EXISTS (n.id)`."""
         return f"(n:{self.label}) ASSERT EXISTS (n.{self.property})"
 
 
 @dataclass(frozen=True, eq=True)
 class MemgraphStream(ABC):
+    """Base class for stream definitions in Memgraph.
+
+    Attributes:
+        name: The name of the stream.
+        topics: The topics to consume from.
+        transform: The transformation procedure, as `module.procedure`.
+    """
+
     name: str
     topics: List[str]
     transform: str
 
     @abstractmethod
     def to_cypher(self) -> str:
+        """Returns the Cypher query that creates the stream."""
         pass
 
 
 class MemgraphKafkaStream(MemgraphStream):
-    """A class for creating and managing Kafka streams in Memgraph.
+    """A Kafka stream in Memgraph.
 
     Args:
-        name: A string representing the stream name.
-        topics: A list of strings representing the stream topics.
-        transform: A string representing the name of the transformation procedure.
-        consumer_group: A string representing the consumer group.
-        name: A string representing the batch interval.
-        name: A string representing the batch size.
-        name: A string or list of strings representing bootstrap server addresses.
+        name: The name of the stream.
+        topics: The Kafka topics to consume from.
+        transform: The transformation procedure, as `module.procedure`.
+        consumer_group: The Kafka consumer group. If `None`, Memgraph's default is used.
+        batch_interval: The maximum time in milliseconds to wait for a batch. If `None`, Memgraph's default is used.
+        batch_size: The maximum number of messages in a batch. If `None`, Memgraph's default is used.
+        bootstrap_servers: The address of a Kafka bootstrap server, or a list of addresses. If `None`, Memgraph's
+            default is used.
+
+    Example:
+        ```python
+        from gqlalchemy import Memgraph, MemgraphKafkaStream
+
+        db = Memgraph()
+        stream = MemgraphKafkaStream(name="ratings", topics=["ratings"], transform="movielens.rating")
+        db.create_stream(stream)
+        # CREATE KAFKA STREAM ratings TOPICS ratings TRANSFORM movielens.rating;
+        ```
     """
 
     def __init__(
@@ -347,7 +495,7 @@ class MemgraphKafkaStream(MemgraphStream):
         self.bootstrap_servers = bootstrap_servers
 
     def to_cypher(self) -> str:
-        """Converts Kafka stream to a Cypher clause."""
+        """Returns the `CREATE KAFKA STREAM` query that creates the stream."""
         topics = ",".join(self.topics)
         query = f"CREATE KAFKA STREAM {self.name} TOPICS {topics} TRANSFORM {self.transform}"
         if self.consumer_group is not None:
@@ -367,16 +515,15 @@ class MemgraphKafkaStream(MemgraphStream):
 
 
 class MemgraphPulsarStream(MemgraphStream):
-    """A class for creating and managing Pulsar streams in Memgraph.
+    """A Pulsar stream in Memgraph.
 
     Args:
-        name: A string representing the stream name.
-        topics: A list of strings representing the stream topics.
-        transform: A string representing the name of the transformation procedure.
-        consumer_group: A string representing the consumer group.
-        name: A string representing the batch interval.
-        name: A string representing the batch size.
-        name: A string or list of strings representing bootstrap server addresses.
+        name: The name of the stream.
+        topics: The Pulsar topics to consume from.
+        transform: The transformation procedure, as `module.procedure`.
+        batch_interval: The maximum time in milliseconds to wait for a batch. If `None`, Memgraph's default is used.
+        batch_size: The maximum number of messages in a batch. If `None`, Memgraph's default is used.
+        service_url: The URL of the Pulsar service. If `None`, Memgraph's default is used.
     """
 
     def __init__(
@@ -394,7 +541,7 @@ class MemgraphPulsarStream(MemgraphStream):
         self.service_url = service_url
 
     def to_cypher(self) -> str:
-        """Converts Pulsar stream to a Cypher clause."""
+        """Returns the `CREATE PULSAR STREAM` query that creates the stream."""
         topics = ",".join(self.topics)
         query = f"CREATE PULSAR STREAM {self.name} TOPICS {topics} TRANSFORM {self.transform}"
         if self.batch_interval is not None:
@@ -409,6 +556,38 @@ class MemgraphPulsarStream(MemgraphStream):
 
 @dataclass(frozen=True, eq=True)
 class MemgraphTrigger:
+    """A trigger in Memgraph.
+
+    Attributes:
+        name: The name of the trigger.
+        execution_phase: When the trigger runs, a [`TriggerExecutionPhase`][gqlalchemy.models.TriggerExecutionPhase]
+            value.
+        statement: The Cypher statement the trigger executes.
+        event_type: The event that fires the trigger, a [`TriggerEventType`][gqlalchemy.models.TriggerEventType] value.
+            If `None`, any event fires the trigger.
+        event_object: The objects whose events fire the trigger, a
+            [`TriggerEventObject`][gqlalchemy.models.TriggerEventObject] value. Used only together with `event_type`.
+            If `None`, events on both nodes and relationships fire the trigger.
+
+    Example:
+        ```python
+        from gqlalchemy import Memgraph, MemgraphTrigger
+        from gqlalchemy.models import TriggerEventObject, TriggerEventType, TriggerExecutionPhase
+
+        db = Memgraph()
+        trigger = MemgraphTrigger(
+            name="log_new_nodes",
+            event_type=TriggerEventType.CREATE,
+            event_object=TriggerEventObject.NODE,
+            execution_phase=TriggerExecutionPhase.AFTER,
+            statement="UNWIND createdVertices AS node SET node.created_at = timestamp()",
+        )
+        db.create_trigger(trigger)
+        # CREATE TRIGGER log_new_nodes ON () CREATE AFTER COMMIT EXECUTE
+        #     UNWIND createdVertices AS node SET node.created_at = timestamp();
+        ```
+    """
+
     name: str
     execution_phase: TriggerExecutionPhase
     statement: str
@@ -416,7 +595,7 @@ class MemgraphTrigger:
     event_object: Optional[TriggerEventObject] = None
 
     def to_cypher(self) -> str:
-        """Converts a Trigger to a cypher clause."""
+        """Returns the `CREATE TRIGGER` query that creates the trigger."""
         query = f"CREATE TRIGGER {self.name} "
         if self.event_type in TriggerEventType.list():
             query += f"ON " + (
@@ -430,6 +609,12 @@ class MemgraphTrigger:
 
 
 class GraphObject(BaseModel):
+    """Base class for the objects in a graph: nodes, relationships and paths.
+
+    A pydantic model that accepts extra fields. Each subclass is registered by its relationship type, its node label or
+    its class name, so that query results are loaded as instances of the matching subclass.
+    """
+
     _subtypes_: ClassVar[Dict[str, Any]] = {}
     model_config = ConfigDict(extra="allow", coerce_numbers_to_str=True)
 
@@ -456,9 +641,7 @@ class GraphObject(BaseModel):
                 setattr(self, key, value)
 
     def __init_subclass__(cls, type=None, label=None, labels=None, index=None, db=None):
-        """Stores the subclass by type if type is specified, or by class name
-        when instantiating a subclass.
-        """
+        """Registers the subclass by its relationship type, its node label or its class name."""
         if type is not None:  # Relationship
             cls._subtypes_[type] = cls
         elif label is not None:  # Node
@@ -472,9 +655,9 @@ class GraphObject(BaseModel):
 
     @classmethod
     def _convert_to_real_type_(cls, data):
-        """Converts the GraphObject class into the appropriate subclass.
-        This is used when deserialising a json representation of the class,
-        or the object returned from the GraphDatabase.
+        """Creates an instance of the subclass that matches the type or labels in `data`.
+
+        Used when loading an object from a JSON representation or from a database result.
         """
         sub = None
         if "_type" in data:  # Relationship
@@ -501,7 +684,20 @@ class GraphObject(BaseModel):
 
     @classmethod
     def model_validate(cls, obj, *args, **kwargs):
-        """Used to convert a dictionary object into the appropriate GraphObject."""
+        """Validates `obj` and returns it as an instance of the matching subclass.
+
+        A dictionary is loaded as the subclass that matches its `_type` or `_labels` key. If no subclass matches, a
+        [`GQLAlchemySubclassNotFoundWarning`][gqlalchemy.exceptions.GQLAlchemySubclassNotFoundWarning] is issued
+        and `cls` is used.
+
+        Args:
+            obj (Any): The object to validate, usually a dictionary.
+            *args (Any): Passed to pydantic's `model_validate`.
+            **kwargs (Any): Passed to pydantic's `model_validate`.
+
+        Returns:
+            (GraphObject): The validated object.
+        """
         if isinstance(obj, cls):
             return obj
         if isinstance(obj, dict):
@@ -510,17 +706,35 @@ class GraphObject(BaseModel):
 
     @classmethod
     def parse_obj(cls, obj):
-        """Used to convert a dictionary object into the appropriate
-        GraphObject.
+        """Validates `obj` and returns it as an instance of the matching subclass.
 
-        Compatibility note: `parse_obj` is retained for backward compatibility.
-        For Pydantic v2-style usage, prefer `model_validate`.
+        Kept for backward compatibility; use `model_validate` instead.
+
+        Args:
+            obj (Any): The object to validate, usually a dictionary.
+
+        Returns:
+            (GraphObject): The validated object.
         """
         return cls.model_validate(obj)
 
     def escape_value(
         self, value: Union[None, bool, int, float, str, list, dict, datetime, timedelta, date, time]
     ) -> str:
+        """Converts a Python value to a Cypher literal.
+
+        Strings are JSON-escaped, `None` becomes `Null`, and temporal values become calls of `localDateTime`,
+        `datetime`, `date`, `localTime` or `duration`.
+
+        Args:
+            value: The value to convert.
+
+        Returns:
+            The Cypher literal, for example `"Alice"`, `[1, 2]` or `{name: "Alice"}`.
+
+        Raises:
+            GQLAlchemyError: If the type of `value` isn't supported.
+        """
         value_type = type(value)
 
         if value is None:
@@ -619,6 +833,8 @@ class GraphObject(BaseModel):
 
 
 class UniqueGraphObject(GraphObject):
+    """Base class for graph objects that have a database ID: nodes and relationships."""
+
     _id: Optional[Any] = PrivateAttr()
     _properties: Optional[Dict[str, Any]] = PrivateAttr()  # noqa: F811
     # TODO: Fix this name collision
@@ -640,10 +856,19 @@ class UniqueGraphObject(GraphObject):
 
 
 class NodeMetaclass(BaseModel.__class__):
+    """Metaclass of [`Node`][gqlalchemy.models.Node].
+
+    When a `Node` subclass is defined, it sets the class attributes `label` and `labels`, and creates the label index
+    and the indexes and constraints requested with `Field`.
+    """
+
     def __new__(mcs, name, bases, namespace, **kwargs):  # noqa C901
-        """This creates the class `Node`. It also creates all subclasses
-        of `Node`. Whenever a class is defined as a subclass of `Node`,
-        `MyMeta.__new__` is called.
+        """Creates `Node` or a subclass of it, with its indexes and constraints.
+
+        Raises:
+            GQLAlchemyDatabaseMissingInNodeClassError: If the class is defined with `index=True` but without `db`.
+            GQLAlchemyDatabaseMissingInFieldError: If a field asks for an index or constraint and neither the class
+                nor the field has `db`.
         """
 
         def field_in_superclass(field, constraint):
@@ -727,6 +952,39 @@ class NodeMetaclass(BaseModel.__class__):
 
 
 class Node(UniqueGraphObject, metaclass=NodeMetaclass):
+    """Base class for node models.
+
+    Subclass it to define a node label and its properties as pydantic fields. The class definition accepts these
+    keyword arguments:
+
+    - `label`: The label of the class. Defaults to the class name.
+    - `labels`: Extra labels of the class. The labels of base classes are inherited.
+    - `index`: If `True`, creates a label index on the class label. Needs `db`.
+    - `db`: The [`Memgraph`][gqlalchemy.vendors.memgraph.Memgraph] database to create the class's indexes and
+        constraints in.
+
+    Attributes:
+        label: The label of the class.
+        labels: All labels of the class, including inherited ones.
+
+    Example:
+        ```python
+        from gqlalchemy import Field, Memgraph, Node
+
+        db = Memgraph()
+
+        class User(Node, index=True, db=db):
+            id: str = Field(unique=True)
+            name: str
+
+        class Admin(User):
+            level: int
+
+        admin = Admin(id="1", name="Alice", level=3).save(db)
+        print(Admin.labels)  # {'Admin', 'User'}
+        ```
+    """
+
     _labels: Set[str] = PrivateAttr()
 
     def __init__(self, **data):
@@ -745,7 +1003,7 @@ class Node(UniqueGraphObject, metaclass=NodeMetaclass):
         )
 
     def _get_cypher_unique_fields_or_block(self, variable_name: str) -> str:
-        """Get's a cypher assignment block using the unique fields."""
+        """Returns a Cypher condition that matches any of the node's unique fields."""
         cypher_unique_fields = []
         for field, field_definition in _get_model_fields(type(self)).items():
             attrs = _get_field_attrs(field_definition)
@@ -757,7 +1015,7 @@ class Node(UniqueGraphObject, metaclass=NodeMetaclass):
         return " " + " OR ".join(cypher_unique_fields) + " "
 
     def has_unique_fields(self) -> bool:
-        """Returns True if the Node has any unique fields."""
+        """Returns `True` if the node has a unique field whose value isn't `None`."""
         for field, field_definition in _get_model_fields(type(self)).items():
             if "unique" in _get_field_attrs(field_definition):
                 if getattr(self, field) is not None:
@@ -769,13 +1027,22 @@ class Node(UniqueGraphObject, metaclass=NodeMetaclass):
         return ":".join(sorted(self._labels))
 
     def save(self, db: "Database") -> "Node":  # noqa F821
-        """Saves node to Memgraph.
-        If the node._id is not None it fetches the node with the same id from
-        Memgraph and updates it's fields.
-        If the node has unique fields it fetches the nodes with the same unique
-        fields from Memgraph and updates it's fields.
-        Otherwise it creates a new node with the same properties.
-        Null properties are ignored.
+        """Saves the node to the database.
+
+        If the node has an ID, updates the node with that ID. Otherwise, if the node has unique fields set, updates
+        the node whose unique fields match, or creates a new node if none does. Otherwise, creates a new node.
+        Properties set to `None` aren't written.
+
+        Args:
+            db: The database to save the node to.
+
+        Returns:
+            The node itself, updated with the saved properties and ID.
+
+        Raises:
+            GQLAlchemyUniquenessConstraintError: If the unique fields match more than one node.
+            GQLAlchemyOnDiskPropertyDatabaseNotDefinedError: If the node has an `on_disk` property set and no
+                on-disk property database is set.
         """
         node = db.save_node(self)
         for field in _get_model_fields(type(self)):
@@ -784,14 +1051,20 @@ class Node(UniqueGraphObject, metaclass=NodeMetaclass):
         return self
 
     def load(self, db: "Database") -> "Node":  # noqa F821
-        """Loads a node from Memgraph.
-        If the node._id is not None it fetches the node from Memgraph with that
-        internal id.
-        If the node has unique fields it fetches the node from Memgraph with
-        those unique fields set.
-        Otherwise it tries to find any node in Memgraph that has all properties
-        set to exactly the same values.
-        If no node is found or no properties are set it raises a GQLAlchemyError.
+        """Loads the node from the database.
+
+        If the node has an ID, loads the node with that ID. Otherwise, if the node has unique fields set, loads the
+        node whose unique fields match. Otherwise, loads the node whose properties all match the node's properties
+        that aren't `None`.
+
+        Args:
+            db: The database to load the node from.
+
+        Returns:
+            The node itself, updated with the loaded properties and ID.
+
+        Raises:
+            GQLAlchemyError: If no node or more than one node matches.
         """
         node = db.load_node(self)
         for field in _get_model_fields(type(self)):
@@ -800,15 +1073,13 @@ class Node(UniqueGraphObject, metaclass=NodeMetaclass):
         return self
 
     def get_or_create(self, db: "Database") -> Tuple["Node", bool]:  # noqa F821
-        """Return the node and a flag for whether it was created in the database.
+        """Loads the node from the database, or saves it if it can't be loaded.
 
         Args:
-            db: The database instance to operate on.
+            db: The database to load the node from or save it to.
 
         Returns:
-            A tuple with the first component being the created graph node,
-            and the second being a boolean that is True if the node
-            was created in the database, and False if it was loaded instead.
+            The node and `True` if it was created, or the node and `False` if it was loaded.
         """
         try:
             return self.load(db=db), False
@@ -817,11 +1088,13 @@ class Node(UniqueGraphObject, metaclass=NodeMetaclass):
 
 
 class RelationshipMetaclass(BaseModel.__class__):
+    """Metaclass of [`Relationship`][gqlalchemy.models.Relationship].
+
+    When a `Relationship` subclass is defined, it sets the class attribute `type`.
+    """
+
     def __new__(mcs, name, bases, namespace, **kwargs):  # noqa C901
-        """This creates the class `Relationship`. It also creates all
-        subclasses of `Relationship`. Whenever a class is defined as a
-        subclass of `Relationship`, `self.__new__` is called.
-        """
+        """Creates `Relationship` or a subclass of it."""
         cls = super().__new__(mcs, name, bases, namespace, **kwargs)
         if name != "Relationship":
             cls.type = kwargs.get("type", name)
@@ -830,6 +1103,34 @@ class RelationshipMetaclass(BaseModel.__class__):
 
 
 class Relationship(UniqueGraphObject, metaclass=RelationshipMetaclass):
+    """Base class for relationship models.
+
+    Subclass it to define a relationship type and its properties as pydantic fields. The class definition accepts the
+    keyword argument `type`, the relationship type, which defaults to the class name.
+
+    Pass `_start_node_id` and `_end_node_id`, the IDs of the start and end nodes, when you create a relationship.
+
+    Attributes:
+        type: The relationship type of the class.
+
+    Example:
+        ```python
+        from gqlalchemy import Memgraph, Node, Relationship
+
+        db = Memgraph()
+
+        class User(Node):
+            name: str
+
+        class Follows(Relationship, type="FOLLOWS"):
+            since: int
+
+        alice = User(name="Alice").save(db)
+        bob = User(name="Bob").save(db)
+        Follows(_start_node_id=alice._id, _end_node_id=bob._id, since=2024).save(db)
+        ```
+    """
+
     _end_node_id: int = PrivateAttr()
     _start_node_id: int = PrivateAttr()
     _type: str = PrivateAttr()
@@ -859,12 +1160,20 @@ class Relationship(UniqueGraphObject, metaclass=RelationshipMetaclass):
         )
 
     def save(self, db: "Database") -> "Relationship":  # noqa F821
-        """Saves a relationship to Memgraph.
-        If relationship._id is not None it finds the relationship in Memgraph
-        and updates it's properties with the values in `relationship`.
-        If relationship._id is None, it creates a new relationship.
-        If you want to set a relationship._id instead of creating a new
-        relationship, use `load_relationship` first.
+        """Saves the relationship to the database.
+
+        If the relationship has an ID, updates the relationship with that ID. Otherwise, creates a new relationship
+        between the start and end nodes. To update an existing relationship whose ID you don't know, call `load`
+        first.
+
+        Args:
+            db: The database to save the relationship to.
+
+        Returns:
+            The relationship itself, updated with the saved properties and ID.
+
+        Raises:
+            GQLAlchemyError: If the relationship has no ID and no start or end node ID.
         """
         relationship = db.save_relationship(self)
         for field in _get_model_fields(type(self)):
@@ -873,14 +1182,20 @@ class Relationship(UniqueGraphObject, metaclass=RelationshipMetaclass):
         return self
 
     def load(self, db: "Database") -> "Relationship":  # noqa F821
-        """Returns a relationship loaded from Memgraph.
-        If the relationship._id is not None it fetches the relationship from
-        Memgraph that has the same internal id.
-        Otherwise it returns the relationship whose relationship._start_node_id
-        and relationship._end_node_id and all relationship properties that
-        are not None match the relationship in Memgraph.
-        If there is no relationship like that in Memgraph, or if there are
-        multiple relationships like that in Memgraph, throws GQLAlchemyError.
+        """Loads the relationship from the database.
+
+        If the relationship has an ID, loads the relationship with that ID. Otherwise, loads the relationship between
+        the start and end nodes whose properties match the relationship's properties that aren't `None`.
+
+        Args:
+            db: The database to load the relationship from.
+
+        Returns:
+            The relationship itself, updated with the loaded properties and ID.
+
+        Raises:
+            GQLAlchemyError: If no relationship or more than one relationship matches, or if the relationship has no
+                ID and no start or end node ID.
         """
         relationship = db.load_relationship(self)
         for field in _get_model_fields(type(self)):
@@ -889,15 +1204,13 @@ class Relationship(UniqueGraphObject, metaclass=RelationshipMetaclass):
         return self
 
     def get_or_create(self, db: "Database") -> Tuple["Relationship", bool]:  # noqa F821
-        """Return the relationship and a flag for whether it was created in the database.
+        """Loads the relationship from the database, or saves it if it can't be loaded.
 
         Args:
-            db: The database instance to operate on.
+            db: The database to load the relationship from or save it to.
 
         Returns:
-            A tuple with the first component being the created graph relationship,
-            and the second being a boolean that is True if the relationship
-            was created in the database, and False if it was loaded instead.
+            The relationship and `True` if it was created, or the relationship and `False` if it was loaded.
         """
         try:
             return self.load(db=db), False
@@ -906,6 +1219,8 @@ class Relationship(UniqueGraphObject, metaclass=RelationshipMetaclass):
 
 
 class Path(GraphObject):
+    """A path returned by a query: a sequence of nodes and the relationships between them."""
+
     _nodes: Iterable[Node] = PrivateAttr()
     _relationships: Iterable[Relationship] = PrivateAttr()
 
