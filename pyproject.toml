@@ -53,14 +53,11 @@ Repository = "https://github.com/memgraph/gqlalchemy"
 
 [dependency-groups]
 dev = [
-    "black>=22.3.0,<25.0.0",
-    "pytest-black>=0.3.12,<0.7.0",
-    "pytest>=7.1.1,<9.0.0",
-    "pytest-cov>=2.12.0,<4.0.0",
-    "pytest-flake8>=1.0.7,<2.0.0",
-    "flake8>=6.1.0,<7.0.0",
-    "pytest-timeout>=1.4.2,<3.0.0",
-    "pre-commit>=2.15.0,<4.0.0",
+    "ruff>=0.17.8,<0.18.0",
+    "pytest>=9.0.0,<10.0.0",
+    "pytest-cov>=7.0.0,<8.0.0",
+    "pytest-timeout>=2.4.0,<3.0.0",
+    "pre-commit>=4.0.0,<5.0.0",
 ]
 
 [build-system]
@@ -70,22 +67,18 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["gqlalchemy"]
 
-[tool.black]
+[tool.ruff]
 line-length = 120
-include = '\.pyi?$'
-exclude = '''
-/(
-    \.git
-  | \.hg
-  | \.mypy_cache
-  | \.tox
-  | \.venv
-  | _build
-  | buck-out
-  | build
-  | dist
-)/
-'''
+# Keep to Python files: don't reformat code blocks in the Markdown docs.
+extend-exclude = ["*.md"]
+
+[tool.ruff.lint]
+# The rule set flake8 ran before (pycodestyle, pyflakes, mccabe) with the same ignores.
+select = ["E", "F", "W", "C90"]
+ignore = ["E203", "E266", "E501", "F541"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 18
 
 [[tool.uv.index]]
 name = "pytorch-cpu"

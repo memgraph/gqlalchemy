@@ -160,6 +160,11 @@ jobs:
           # Keep TensorFlow/TF-GNN stacks off for 3.13+.
           uv sync --extra docker --extra dot --extra arrow
 
+      - name: Lint
+        run: |
+          uv run --no-sync ruff check .
+          uv run --no-sync ruff format --check .
+
       - name: Build wheel
         run: |
           uv build
@@ -185,7 +190,7 @@ jobs:
           uv pip install --no-deps dist/*.whl
           # Copy tests outside the repo and run from there: this makes imports
           # resolve to the INSTALLED package (not the source tree) and skips the
-          # source-oriented pytest.ini addopts (black/flake8/cov) and testpaths.
+          # source-oriented pytest.ini addopts (cov) and testpaths.
           rm -rf "${RUNNER_TEMP}/wheel-test"
           mkdir -p "${RUNNER_TEMP}/wheel-test"
           cp -r tests "${RUNNER_TEMP}/wheel-test/"
