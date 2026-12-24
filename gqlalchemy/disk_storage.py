@@ -150,10 +150,7 @@ class SQLitePropertyDatabase(OnDiskPropertyDatabase):
             property_name: A string representing the name of the property.
         """
         self.execute_query(
-            "DELETE "
-            "FROM node_properties AS db "
-            f"WHERE db.node_id = {node_id} "
-            f"AND db.property_name = '{property_name}'"
+            f"DELETE FROM node_properties AS db WHERE db.node_id = {node_id} AND db.property_name = '{property_name}'"
         )
 
     def save_relationship_property(self, relationship_id: int, property_name: str, property_value: str) -> None:

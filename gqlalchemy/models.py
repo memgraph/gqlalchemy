@@ -919,6 +919,6 @@ class Path(GraphObject):
             (
                 f"<{type(self).__name__}",
                 f" nodes={self._nodes}",
-                f" relationships={self._relationships}" ">",
+                f" relationships={self._relationships}>",
             )
         )
