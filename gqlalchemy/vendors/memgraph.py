@@ -12,6 +12,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+"""The Memgraph database client."""
+
 from enum import Enum
 import os
 import sqlite3
@@ -49,6 +51,15 @@ __all__ = ("Memgraph",)
 
 
 class MemgraphTransaction:
+    """A running transaction, as returned by `SHOW TRANSACTIONS;`.
+
+    Args:
+        username: The user who started the transaction.
+        transaction_id: The transaction id.
+        query: The queries run in the transaction.
+        metadata: The transaction metadata.
+    """
+
     def __init__(self, username: str, transaction_id: str, query: list, metadata: dict):
         self.username = (username,)
         self.transaction_id = transaction_id
@@ -60,6 +71,13 @@ class MemgraphTransaction:
 
 
 class MemgraphTerminatedTransaction:
+    """The result of terminating a transaction with `TERMINATE TRANSACTIONS`.
+
+    Args:
+        transaction_id: The transaction id.
+        killed: Whether the transaction was terminated.
+    """
+
     def __init__(self, transaction_id: str, killed: bool):
         self.transaction_id = transaction_id
         self.killed = killed
@@ -69,6 +87,8 @@ class MemgraphTerminatedTransaction:
 
 
 class MemgraphConstants:
+    """Column names and values in the results of Memgraph's `SHOW INDEX INFO;` and `SHOW CONSTRAINT INFO;`."""
+
     CONSTRAINT_TYPE = "constraint type"
     EXISTS = "exists"
     LABEL = "label"
@@ -79,6 +99,8 @@ class MemgraphConstants:
 
 
 class MemgraphStorageMode(Enum):
+    """Memgraph storage modes."""
+
     IN_MEMORY_TRANSACTIONAL = "IN_MEMORY_TRANSACTIONAL"
     IN_MEMORY_ANALYTICAL = "IN_MEMORY_ANALYTICAL"
     ON_DISK_TRANSACTIONAL = "ON_DISK_TRANSACTIONAL"
@@ -88,11 +110,13 @@ class MemgraphStorageMode(Enum):
 
 
 def create_transaction(transaction_data) -> MemgraphTransaction:
-    """Create a MemgraphTransaction object from transaction data.
+    """Creates a `MemgraphTransaction` from a row of `SHOW TRANSACTIONS;`.
+
     Args:
-        transaction_data (dict): A dictionary containing transaction data.
+        transaction_data (dict): A result row with the `username`, `transaction_id`, `query` and `metadata` keys.
+
     Returns:
-        MemgraphTransaction: A MemgraphTransaction object.
+        The transaction.
     """
     return MemgraphTransaction(
         username=transaction_data["username"],
@@ -103,11 +127,13 @@ def create_transaction(transaction_data) -> MemgraphTransaction:
 
 
 def create_terminated_transaction(transaction_data) -> MemgraphTerminatedTransaction:
-    """Create a MemgraphTerminatedTransaction object from transaction data.
+    """Creates a `MemgraphTerminatedTransaction` from a row of `TERMINATE TRANSACTIONS`.
+
     Args:
-        transaction_data (dict): A dictionary containing transaction data.
+        transaction_data (dict): A result row with the `transaction_id` and `killed` keys.
+
     Returns:
-        MemgraphTerminatedTransaction: A MemgraphTerminatedTransaction object.
+        The terminated transaction.
     """
     return MemgraphTerminatedTransaction(
         transaction_id=transaction_data["transaction_id"],
@@ -116,6 +142,52 @@ def create_terminated_transaction(transaction_data) -> MemgraphTerminatedTransac
 
 
 class Memgraph(DatabaseClient):
+    """A client for a Memgraph database.
+
+    The defaults of the connection arguments are read from the `MG_HOST`, `MG_PORT`, `MG_USERNAME`, `MG_PASSWORD`,
+    `MG_ENCRYPT`, `MG_CLIENT_NAME` and `MG_LAZY` environment variables, and fall back to `127.0.0.1:7687` with no
+    authentication.
+
+    Args:
+        host: The host name or IP address of Memgraph, or of a cluster coordinator when `routing` is `True`.
+        port: The Bolt port of Memgraph (or of the coordinator).
+        username: The username to authenticate with.
+        password: The password to authenticate with.
+        encrypted: Whether to use an encrypted (SSL) connection.
+        client_name: The client name sent to Memgraph when connecting.
+        lazy: Meant to turn on pymgclient's lazy connection mode, in which results are pulled only when fetched.
+            Not used yet: connections always use the default mode
+            ([#356](https://github.com/memgraph/gqlalchemy/issues/356)).
+        routing: Whether to use client-side routing in a high-availability cluster. When `True`, `host` and `port`
+            point to a coordinator, and each connection is routed to the data instance serving `access_mode`.
+        access_mode: With `routing`, the instance a connection is routed to: `"WRITE"` (the main, the default) or
+            `"READ"` (a replica).
+        max_retries: With `routing`, how many times
+            [`execute_write`][gqlalchemy.vendors.memgraph.Memgraph.execute_write] and
+            [`execute_read`][gqlalchemy.vendors.memgraph.Memgraph.execute_read] retry after a transient error.
+            Defaults to pymgclient's default.
+        retry_backoff: With `routing`, the first delay between retries in seconds. Each retry doubles it. Defaults
+            to pymgclient's default.
+        retry_backoff_cap: With `routing`, the longest delay between retries in seconds. Defaults to pymgclient's
+            default.
+
+    Examples:
+        Connect to a local Memgraph:
+
+        ```python
+        from gqlalchemy import Memgraph
+
+        db = Memgraph(host="127.0.0.1", port=7687)
+        db.execute("CREATE (:Person {name: 'Ada'});")
+        ```
+
+        Connect to a high-availability cluster through a coordinator:
+
+        ```python
+        db = Memgraph(host="coordinator-1", port=7687, routing=True)
+        ```
+    """
+
     def __init__(
         self,
         host: str = mg_consts.MG_HOST,
@@ -155,7 +227,13 @@ class Memgraph(DatabaseClient):
             return IndexType.LABEL_INDEX_TYPE
 
     def create_index(self, index: Index) -> None:
-        """Creates an index (label or label-property type) in the database."""
+        """Creates an index in the database.
+
+        Creates a point, global edge, edge or label (label-property) index, depending on `index.index_type`.
+
+        Args:
+            index: The index to create.
+        """
         if index.index_type == IndexType.POINT_INDEX_TYPE:
             query = f"CREATE POINT INDEX ON {index.to_cypher()};"
         elif index.index_type == IndexType.EDGE_GLOBAL_INDEX_TYPE:
@@ -167,7 +245,11 @@ class Memgraph(DatabaseClient):
         self.execute(query)
 
     def drop_index(self, index: Index) -> None:
-        """Drops an index (label or label-property type) in the database."""
+        """Drops an index from the database.
+
+        Args:
+            index: The index to drop.
+        """
         if index.index_type == IndexType.POINT_INDEX_TYPE:
             query = f"DROP POINT INDEX ON {index.to_cypher()};"
         elif index.index_type == IndexType.EDGE_GLOBAL_INDEX_TYPE:
@@ -179,7 +261,7 @@ class Memgraph(DatabaseClient):
         self.execute(query)
 
     def get_indexes(self) -> List[MemgraphIndex]:
-        """Returns a list of all database indexes (label and label-property types)."""
+        """Returns a list of all database indexes, as listed by `SHOW INDEX INFO;`."""
         indexes = []
         for result in self.execute_and_fetch("SHOW INDEX INFO;"):
             indexes.append(
@@ -192,7 +274,13 @@ class Memgraph(DatabaseClient):
         return indexes
 
     def ensure_indexes(self, indexes: List[MemgraphIndex]) -> None:
-        """Ensures that database indexes match input indexes."""
+        """Ensures that the database indexes match the given indexes.
+
+        Drops the indexes that aren't in `indexes` and creates the missing ones.
+
+        Args:
+            indexes: The indexes the database should have.
+        """
         old_indexes = set(self.get_indexes())
         new_indexes = set(indexes)
 
@@ -204,7 +292,7 @@ class Memgraph(DatabaseClient):
     def get_constraints(
         self,
     ) -> List[Union[MemgraphConstraintExists, MemgraphConstraintUnique]]:
-        """Returns a list of all database constraints (label and label-property types)."""
+        """Returns a list of all existence and uniqueness constraints in the database."""
         constraints: List[Union[MemgraphConstraintExists, MemgraphConstraintUnique]] = []
         for result in self.execute_and_fetch("SHOW CONSTRAINT INFO;"):
             if result[MemgraphConstants.CONSTRAINT_TYPE] == MemgraphConstants.UNIQUE:
@@ -226,15 +314,17 @@ class Memgraph(DatabaseClient):
     def get_exists_constraints(
         self,
     ) -> List[MemgraphConstraintExists]:
+        """Returns a list of all existence constraints in the database."""
         return [x for x in self.get_constraints() if isinstance(x, MemgraphConstraintExists)]
 
     def get_unique_constraints(
         self,
     ) -> List[MemgraphConstraintUnique]:
+        """Returns a list of all uniqueness constraints in the database."""
         return [x for x in self.get_constraints() if isinstance(x, MemgraphConstraintUnique)]
 
     def new_connection(self) -> Connection:
-        """Creates new Memgraph connection."""
+        """Creates a new Memgraph connection with the client's connection settings."""
         args = dict(
             host=self._host,
             port=self._port,
@@ -278,20 +368,67 @@ class Memgraph(DatabaseClient):
         return self._router
 
     def execute_write(self, work):
-        """Runs ``work(tx)`` as a managed write against the main.
+        """Runs `work(tx)` as a managed write transaction on the main.
 
-        The router wraps the work in a transaction, commits it, and retries
-        transient failover conditions (with a routing refresh and capped
-        exponential backoff). Because the work may run more than once, make it
-        idempotent (e.g. ``MERGE`` rather than ``CREATE``). Requires ``routing=True``.
+        The router runs the work in a transaction and commits it. On a transient failover error, it refreshes the
+        routing table and retries the work with capped exponential backoff (see `max_retries`, `retry_backoff` and
+        `retry_backoff_cap`). Because the work may run more than once, make it idempotent (for example, use `MERGE`
+        rather than `CREATE`). Requires `routing=True`.
+
+        Args:
+            work (Callable): A function that takes a transaction object with `execute` and `execute_and_fetch`
+                methods and runs queries with it. It must not commit or roll back the transaction. Materialize any
+                results you need (for example with `list(...)`) before returning them.
+
+        Returns:
+            (Any): The value returned by `work`.
+
+        Raises:
+            GQLAlchemyError: If the client wasn't created with `routing=True`.
+            GQLAlchemyTransientError: If the work still fails with a transient error after all retries.
+            GQLAlchemyDatabaseError: If the work fails with any other error.
+
+        Examples:
+            ```python
+            db = Memgraph(host="coordinator-1", port=7687, routing=True)
+
+            def add_person(tx):
+                tx.execute("MERGE (:Person {name: $name})", {"name": "Ada"})
+
+            db.execute_write(add_person)
+            ```
         """
         router = self._get_router()
         return self._run_managed(router.execute_write, work)
 
     def execute_read(self, work):
-        """Runs ``work(tx)`` as a managed read against a replica.
+        """Runs `work(tx)` as a managed read transaction on a replica.
 
-        Same retry semantics as :meth:`execute_write`. Requires ``routing=True``.
+        Retries transient errors the same way as
+        [`execute_write`][gqlalchemy.vendors.memgraph.Memgraph.execute_write]. Requires `routing=True`.
+
+        Args:
+            work (Callable): A function that takes a transaction object with `execute` and `execute_and_fetch`
+                methods and runs queries with it. Materialize any results you need (for example with `list(...)`)
+                before returning them.
+
+        Returns:
+            (Any): The value returned by `work`.
+
+        Raises:
+            GQLAlchemyError: If the client wasn't created with `routing=True`.
+            GQLAlchemyTransientError: If the work still fails with a transient error after all retries.
+            GQLAlchemyDatabaseError: If the work fails with any other error.
+
+        Examples:
+            ```python
+            db = Memgraph(host="coordinator-1", port=7687, routing=True)
+
+            def count_people(tx):
+                return list(tx.execute_and_fetch("MATCH (:Person) RETURN count(*) AS count"))[0]["count"]
+
+            total = db.execute_read(count_people)
+            ```
         """
         router = self._get_router()
         return self._run_managed(router.execute_read, work)
@@ -301,35 +438,61 @@ class Memgraph(DatabaseClient):
         return run(lambda cursor: work(_RoutedTransaction(cursor)))
 
     def get_routing_table(self):
-        """Returns a snapshot of the cluster routing table as a dict with
-        ``ttl``, ``write``, ``read`` and ``route`` entries. Requires ``routing=True``.
+        """Returns a snapshot of the cluster routing table. Requires `routing=True`.
+
+        Returns:
+            (dict): The routing table, with the `ttl`, `write` (main), `read` (replicas) and `route`
+                (coordinators) entries.
+
+        Raises:
+            GQLAlchemyError: If the client wasn't created with `routing=True`.
         """
         return self._get_router().routing_table
 
     def create_stream(self, stream: MemgraphStream) -> None:
-        """Create a stream."""
+        """Creates a stream.
+
+        Args:
+            stream: The stream to create.
+        """
         query = stream.to_cypher()
         self.execute(query)
 
     def start_stream(self, stream: MemgraphStream) -> None:
-        """Start a stream."""
+        """Starts a stream.
+
+        Args:
+            stream: The stream to start.
+        """
         query = f"START STREAM {stream.name};"
         self.execute(query)
 
     def get_streams(self) -> List[str]:
-        """Returns a list of all streams."""
+        """Returns a list of all streams.
+
+        Returns:
+            The rows of `SHOW STREAMS;`, one dictionary per stream.
+        """
         streams = []
         for result in self.execute_and_fetch("SHOW STREAMS;"):
             streams.append(result)
         return streams
 
     def drop_stream(self, stream: MemgraphStream) -> None:
-        """Drop a stream."""
+        """Drops a stream.
+
+        Args:
+            stream: The stream to drop.
+        """
         query = f"DROP STREAM {stream.name};"
         self.execute(query)
 
     def create_trigger(self, trigger: MemgraphTrigger) -> None:
-        """Creates a trigger."""
+        """Creates a trigger.
+
+        Args:
+            trigger: The trigger to create.
+        """
         query = trigger.to_cypher()
         self.execute(query)
 
@@ -358,7 +521,11 @@ class Memgraph(DatabaseClient):
         return memgraph_triggers_list
 
     def drop_trigger(self, trigger: MemgraphTrigger) -> None:
-        """Drop a trigger."""
+        """Drops a trigger.
+
+        Args:
+            trigger: The trigger to drop.
+        """
         query = f"DROP TRIGGER {trigger.name};"
         self.execute(query)
 
@@ -382,24 +549,40 @@ class Memgraph(DatabaseClient):
         return MemgraphConnection(**args)
 
     def init_disk_storage(self, on_disk_db: OnDiskPropertyDatabase) -> None:
-        """Adds and OnDiskPropertyDatabase to the database so that any property
-        that has a Field(on_disk=True) can be stored to and loaded from
-        an OnDiskPropertyDatabase.
+        """Attaches an on-disk property database to the client.
+
+        Properties defined with `Field(on_disk=True)` are then saved to and loaded from it.
+
+        Args:
+            on_disk_db: The on-disk property database to use.
         """
         self.on_disk_db = on_disk_db
 
     def remove_on_disk_storage(self) -> None:
-        """Removes the OnDiskPropertyDatabase from the database."""
+        """Detaches the on-disk property database from the client."""
         self.on_disk_db = None
 
     def save_node(self, node: Node) -> Node:
-        """Saves node to the database.
-        If the node._id is not None it fetches the node with the same id from
-        the database and updates it's fields.
-        If the node has unique fields it fetches the nodes with the same unique
-        fields from the database and updates it's fields.
-        Otherwise it creates a new node with the same properties.
-        Null properties are ignored.
+        """Saves a node to the database.
+
+        If `node._id` is set, updates the properties of the node with that internal id. If the node has unique
+        fields, updates the node that has the same unique field values. Otherwise, creates a new node with the same
+        properties. Properties set to `None` are ignored. Properties defined with `Field(on_disk=True)` are saved to
+        the on-disk property database.
+
+        Args:
+            node: The node to save.
+
+        Returns:
+            The saved node.
+
+        Raises:
+            GQLAlchemyUniquenessConstraintError: If the node's unique fields match more than one node.
+            GQLAlchemyOnDiskPropertyDatabaseNotDefinedError: If the node has an on-disk property set and no on-disk
+                property database is attached.
+                The client raises it after [`remove_on_disk_storage`][gqlalchemy.vendors.memgraph.Memgraph.remove_on_disk_storage].
+                If [`init_disk_storage`][gqlalchemy.vendors.memgraph.Memgraph.init_disk_storage] was never called, it raises
+                `AttributeError` instead.
         """
         result = None
         if node._id is not None:
@@ -437,13 +620,24 @@ class Memgraph(DatabaseClient):
 
     def load_node(self, node: Node) -> Optional[Node]:
         """Loads a node from the database.
-        If the node._id is not None it fetches the node from the database with that
-        internal id.
-        If the node has unique fields it fetches the node from the database with
-        those unique fields set.
-        Otherwise it tries to find any node in the database that has all properties
-        set to exactly the same values.
-        If no node is found or no properties are set it raises a GQLAlchemyError.
+
+        If `node._id` is set, loads the node with that internal id. If the node has unique fields, loads the node
+        with the same unique field values. Otherwise, loads the node whose properties all have the same values.
+        Properties defined with `Field(on_disk=True)` are loaded from the on-disk property database.
+
+        Args:
+            node: The node to load.
+
+        Returns:
+            The node loaded from the database.
+
+        Raises:
+            GQLAlchemyError: If no matching node or more than one matching node is found.
+            GQLAlchemyOnDiskPropertyDatabaseNotDefinedError: If the node has on-disk properties and no on-disk
+                property database is attached.
+                The client raises it after [`remove_on_disk_storage`][gqlalchemy.vendors.memgraph.Memgraph.remove_on_disk_storage].
+                If [`init_disk_storage`][gqlalchemy.vendors.memgraph.Memgraph.init_disk_storage] was never called, it raises
+                `AttributeError` instead.
         """
         if node._id is not None:
             result = self.load_node_with_id(node)
@@ -474,14 +668,27 @@ class Memgraph(DatabaseClient):
         return result
 
     def load_relationship(self, relationship: Relationship) -> Optional[Relationship]:
-        """Returns a relationship loaded from the database.
-        If the relationship._id is not None it fetches the relationship from
-        the database that has the same internal id.
-        Otherwise it returns the relationship whose relationship._start_node_id
-        and relationship._end_node_id and all relationship properties that
-        are not None match the relationship in the database.
-        If there is no relationship like that in the database, or if there are
-        multiple relationships like that in the database, throws GQLAlchemyError.
+        """Loads a relationship from the database.
+
+        If `relationship._id` is set, loads the relationship with that internal id. Otherwise, loads the relationship
+        between `relationship._start_node_id` and `relationship._end_node_id` whose properties match all properties
+        of `relationship` that aren't `None`. Properties defined with `Field(on_disk=True)` are loaded from the
+        on-disk property database.
+
+        Args:
+            relationship: The relationship to load.
+
+        Returns:
+            The relationship loaded from the database.
+
+        Raises:
+            GQLAlchemyError: If no matching relationship or more than one matching relationship is found, or if
+                neither the id nor the start and end node ids are set.
+            GQLAlchemyOnDiskPropertyDatabaseNotDefinedError: If the relationship has on-disk properties and no
+                on-disk property database is attached.
+                The client raises it after [`remove_on_disk_storage`][gqlalchemy.vendors.memgraph.Memgraph.remove_on_disk_storage].
+                If [`init_disk_storage`][gqlalchemy.vendors.memgraph.Memgraph.init_disk_storage] was never called, it raises
+                `AttributeError` instead.
         """
         if relationship._id is not None:
             result = self.load_relationship_with_id(relationship)
@@ -514,11 +721,25 @@ class Memgraph(DatabaseClient):
 
     def save_relationship(self, relationship: Relationship) -> Optional[Relationship]:
         """Saves a relationship to the database.
-        If relationship._id is not None it finds the relationship in the database
-        and updates it's properties with the values in `relationship`.
-        If relationship._id is None, it creates a new relationship.
-        If you want to set a relationship._id instead of creating a new
-        relationship, use `load_relationship` first.
+
+        If `relationship._id` is set, updates the properties of the relationship with that internal id. Otherwise,
+        creates a new relationship between `relationship._start_node_id` and `relationship._end_node_id`. To update
+        an existing relationship whose id you don't know, load it with `load_relationship` first. Properties defined
+        with `Field(on_disk=True)` are saved to the on-disk property database.
+
+        Args:
+            relationship: The relationship to save.
+
+        Returns:
+            The saved relationship.
+
+        Raises:
+            GQLAlchemyError: If neither the id nor the start and end node ids are set.
+            GQLAlchemyOnDiskPropertyDatabaseNotDefinedError: If the relationship has an on-disk property set and no
+                on-disk property database is attached.
+                The client raises it after [`remove_on_disk_storage`][gqlalchemy.vendors.memgraph.Memgraph.remove_on_disk_storage].
+                If [`init_disk_storage`][gqlalchemy.vendors.memgraph.Memgraph.init_disk_storage] was never called, it raises
+                `AttributeError` instead.
         """
         if relationship._id is not None:
             result = self.save_relationship_with_id(relationship)
@@ -546,16 +767,17 @@ class Memgraph(DatabaseClient):
         return result
 
     def get_procedures(self, starts_with: Optional[str] = None, update: bool = False) -> List["QueryModule"]:
-        """Return query procedures.
+        """Returns the query module procedures available in Memgraph.
 
-        Maintains a list of query modules in the Memgraph object. If starts_with
-        is defined then return those modules that start with starts_with string.
+        The list of procedures (from `CALL mg.procedures()`) is fetched on the first call and cached in the
+        `query_modules` attribute.
 
         Args:
-            starts_with: Return those modules that start with this string.
-            (Optional)
-            update: Whether to update the list of modules in
-            self.query_modules. (Optional)
+            starts_with: If set, returns only the procedures whose name starts with this string.
+            update: Whether to fetch the list of procedures again instead of using the cached one.
+
+        Returns:
+            The procedures.
         """
         if not hasattr(self, "query_modules") or update:
             results = self.execute_and_fetch("CALL mg.procedures() YIELD *;")
@@ -568,18 +790,21 @@ class Memgraph(DatabaseClient):
         )
 
     def add_query_module(self, file_path: str, module_name: str) -> "Memgraph":
-        """Function for adding a query module in Python written language to Memgraph.
-        Example can be found in the functions below (with_kafka_stream, with_power_bi).
+        """Adds a Python query module to Memgraph.
 
-        The module is synced dynamically then with the database to enable higher processing
-        capabilities.
+        Reads the module's source from `file_path` and creates it in Memgraph with `mg.create_module_file`.
+        [`with_kafka_stream`][gqlalchemy.vendors.memgraph.Memgraph.with_kafka_stream] and
+        [`with_power_bi`][gqlalchemy.vendors.memgraph.Memgraph.with_power_bi] use it to load their modules.
 
         Args:
-            file_name (str): path to file containing module.
-            module_name (str): name of the module.
+            file_path: The path to the Python file with the module.
+            module_name: The file name of the module in Memgraph, for example `"my_module.py"`.
 
         Returns:
-            Memgraph: Memgraph object.
+            The client itself, so calls can be chained.
+
+        Raises:
+            GQLAlchemyFileNotFoundError: If `file_path` isn't a file.
         """
         if not os.path.isfile(file_path):
             raise GQLAlchemyFileNotFoundError(path=file_path)
@@ -591,9 +816,16 @@ class Memgraph(DatabaseClient):
         return self
 
     def with_kafka_stream(self) -> "Memgraph":
-        """Load kafka stream query module.
+        """Adds the Kafka push-stream query module to Memgraph as `kafka_stream.py`.
+
+        The module is read from `gqlalchemy/query_modules/push_streams/kafka.py`, relative to the current working
+        directory.
+
         Returns:
-            Memgraph: Memgraph instance
+            The client itself, so calls can be chained.
+
+        Raises:
+            GQLAlchemyFileNotFoundError: If the module file isn't found.
         """
         file_path = "gqlalchemy/query_modules/push_streams/kafka.py"
         module_name = "kafka_stream.py"
@@ -601,9 +833,16 @@ class Memgraph(DatabaseClient):
         return self.add_query_module(file_path=file_path, module_name=module_name)
 
     def with_power_bi(self) -> "Memgraph":
-        """Load power_bi stream query module.
+        """Adds the Power BI push-stream query module to Memgraph as `power_bi_stream.py`.
+
+        The module is read from `gqlalchemy/query_modules/push_streams/power_bi.py`, relative to the current working
+        directory.
+
         Returns:
-            Memgraph: Memgraph instance
+            The client itself, so calls can be chained.
+
+        Raises:
+            GQLAlchemyFileNotFoundError: If the module file isn't found.
         """
         file_path = "gqlalchemy/query_modules/push_streams/power_bi.py"
         module_name = "power_bi_stream.py"
@@ -611,20 +850,21 @@ class Memgraph(DatabaseClient):
         return self.add_query_module(file_path=file_path, module_name=module_name)
 
     def get_storage_mode(self) -> str:
-        """Returns the storage mode of the current database."""
+        """Returns the storage mode of the current database, for example `"IN_MEMORY_TRANSACTIONAL"`."""
         result = self.get_storage_info()
         storage_mode_value = next((item["value"] for item in result if item["storage info"] == "storage_mode"), None)
         return MemgraphStorageMode(storage_mode_value).value
 
     def set_storage_mode(self, storage_mode: MemgraphStorageMode) -> None:
-        """Sets the storage mode of the Memgraph instance."""
+        """Sets the storage mode of the Memgraph instance.
+
+        Args:
+            storage_mode: The storage mode to switch to.
+        """
         self.execute(f"STORAGE MODE {storage_mode};")
 
     def get_transactions(self) -> List[MemgraphTransaction]:
-        """Get all transactions in the database.
-        Returns:
-            List[MemgraphTransaction]: A list of MemgraphTransaction objects.
-        """
+        """Returns all running transactions, as listed by `SHOW TRANSACTIONS;`."""
 
         transactions_data = self.execute_and_fetch("SHOW TRANSACTIONS;")
         transactions = list(map(create_transaction, transactions_data))
@@ -632,11 +872,13 @@ class Memgraph(DatabaseClient):
         return transactions
 
     def terminate_transactions(self, transaction_ids: List[str]) -> List[MemgraphTerminatedTransaction]:
-        """Terminate transactions in the database.
+        """Terminates transactions in the database.
+
         Args:
-            transaction_ids (List[str]): A list of transaction ids to terminate.
+            transaction_ids: The ids of the transactions to terminate.
+
         Returns:
-            List[MemgraphTerminatedTransaction]: A list of MemgraphTerminatedTransaction objects with info on their status.
+            The result for each transaction, saying whether it was terminated.
         """
 
         query = (
@@ -650,22 +892,16 @@ class Memgraph(DatabaseClient):
         return terminated_transactions
 
     def get_storage_info(self) -> List[dict]:
-        """Get detailed storage information about the instance and the current database.
+        """Returns storage information about the Memgraph instance and the current database.
 
         Since Memgraph 3.11, `SHOW STORAGE INFO` leaves out the rows that describe a single database.
         They are then read with `SHOW STORAGE INFO ON CURRENT DATABASE`. If both commands return a row
         with the same name, the instance-wide row is kept.
 
         Returns:
-            List[dict]: A list of dictionaries with 'storage info' and 'value' keys containing:
-                - name: Current database name
-                - vertex_count: Total number of stored nodes
-                - edge_count: Total number of stored relationships
-                - average_degree: Average number of relationships per node
-                - memory_res: Non-swapped physical RAM memory used
-                - disk_usage: Data directory disk space consumption
-                - memory_tracked: RAM allocated and tracked by Memgraph
-                - and other storage-related metrics
+            One dictionary per metric, with the `storage info` (metric name) and `value` keys. The metrics include
+                `name` (the current database), `vertex_count`, `edge_count`, `average_degree`, `memory_res`,
+                `disk_usage`, `memory_tracked` and `storage_mode`.
         """
         instance_info = list(self.execute_and_fetch("SHOW STORAGE INFO;"))
         instance_keys = {item["storage info"] for item in instance_info}
@@ -676,32 +912,23 @@ class Memgraph(DatabaseClient):
         return [item for item in database_info if item["storage info"] not in instance_keys] + instance_info
 
     def get_build_info(self) -> List[dict]:
-        """Get build information about the Memgraph instance.
+        """Returns build information about the Memgraph instance, as listed by `SHOW BUILD INFO;`.
 
         Returns:
-            List[dict]: A list of dictionaries with 'build info' and 'value' keys containing:
-                - build_type: The optimization level the instance was built with
+            One dictionary per entry, with the `build info` and `value` keys, for example `build_type` (the
+                optimization level Memgraph was built with).
         """
         return list(self.execute_and_fetch("SHOW BUILD INFO;"))
 
     def analyze_graph(self, labels: Optional[List[str]] = None) -> List[dict]:
-        """Analyze graph to calculate statistics for better index selection.
-
-        Calculates distribution properties of a graph to enable the database
-        to select more optimal indexes and MERGE operations.
+        """Calculates graph statistics that Memgraph uses to choose indexes, with `ANALYZE GRAPH`.
 
         Args:
-            labels: Optional list of labels to analyze. If None, analyzes all labels.
+            labels: The labels to analyze. If `None` or empty, analyzes all labels.
 
         Returns:
-            List[dict]: A list of dictionaries containing analysis results with keys:
-                - label: Index's label
-                - property: Index's property
-                - num estimation nodes: Nodes used for estimation
-                - num groups: Distinct property values
-                - avg group size: Average group size per value
-                - chi-squared value: Statistical distribution measure
-                - avg degree: Average degree of indexed nodes
+            One dictionary per index, with the keys `label`, `property`, `num estimation nodes`, `num groups`,
+                `avg group size`, `chi-squared value` and `avg degree`.
         """
         if labels:
             labels_str = ", ".join([f":{label}" for label in labels])
@@ -712,19 +939,15 @@ class Memgraph(DatabaseClient):
         return list(self.execute_and_fetch(query))
 
     def delete_graph_statistics(self, labels: Optional[List[str]] = None) -> List[dict]:
-        """Delete graph statistics previously calculated by analyze_graph.
+        """Deletes the graph statistics calculated by `analyze_graph`.
 
-        Use this to reset the analysis data if you want to recalculate statistics
-        after significant changes to the graph structure or data.
+        See [`analyze_graph`][gqlalchemy.vendors.memgraph.Memgraph.analyze_graph].
 
         Args:
-            labels ``_Optional[List[str]]_``:  Optional list of labels to delete statistics for.
-                If None, deletes statistics for all labels.
+            labels: The labels to delete statistics for. If `None` or empty, deletes the statistics for all labels.
 
         Returns:
-            List[dict]: A list of dictionaries containing deleted index info with keys:
-                - label: The deleted index's label
-                - property: The deleted index's property
+            One dictionary per index whose statistics were deleted, with the `label` and `property` keys.
         """
         if labels:
             labels_str = ", ".join([f":{label}" for label in labels])

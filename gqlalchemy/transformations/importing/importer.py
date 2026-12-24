@@ -12,13 +12,25 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+"""The abstract base class for importing data into Memgraph."""
+
 from abc import ABC, abstractmethod
 
 
 class Importer(ABC):
+    """Abstract base class for importing data into Memgraph."""
+
     def __init__(self) -> None:
         super().__init__()
 
     @abstractmethod
     def translate(self, graph):
+        """Imports `graph` into Memgraph. Subclasses implement it for a specific data source.
+
+        Args:
+            graph (Any): The data to import.
+
+        Raises:
+            NotImplementedError: When a subclass doesn't override it.
+        """
         raise NotImplementedError("Correct import strategy must be provided by subclasses.")

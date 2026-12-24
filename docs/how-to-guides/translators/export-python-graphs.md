@@ -15,25 +15,19 @@ In this guide you will learn how to:
     - [Prerequisites](#prerequisites)
     - [Create and run a Python script](#create-and-run-a-python-script)
   - [Export data from Memgraph into PyG graph](#export-data-from-memgraph-into-pyg-graph)
-    - [Prerequisites](#prerequisites-1)
-    - [Create and run a Python script](#create-and-run-a-python-script-1)
+    - [Prerequisites](#prerequisites_1)
+    - [Create and run a Python script](#create-and-run-a-python-script_1)
   - [DGL and TF-GNN: removed in 2.0](#dgl-and-tf-gnn-removed-in-20)
   - [Learn more](#learn-more)
 
 ## General prerequisites
-You need **Memgraph Platform** running, which includes both the MAGE library and Memgraph Lab, a visual interface. To run it on Linux/macOS, run the following in your terminal:
+You need a running Memgraph instance. The easiest way to start one is with Docker:
 
-```
-curl -sSf https://install.memgraph.com | sh
-```
-
-To run it on Windows, execute the following command in the console:
-
-```
-iwr https://install.memgraph.com/windows -useb | iex
+```bash
+docker run -p 7687:7687 -p 7444:7444 --name memgraph memgraph/memgraph-mage
 ```
 
-The above command runs a script that downloads a Docker Compose file to your system, builds and starts `memgraph-mage` and `memgraph-lab` Docker services in two separate containers. 
+The `memgraph/memgraph-mage` image includes Memgraph and the MAGE graph algorithm library. For other ways to install Memgraph, see the [Memgraph installation docs](https://memgraph.com/docs/database/getting-started/install-memgraph).
 
 <details>
 <summary>To export data from Memgraph, you first have to <b>create a graph in Memgraph</b>. To do that, expand this section and run the given Python script.</summary>
@@ -104,7 +98,7 @@ print(graph.number_of_nodes())
 
 To run it, open a command-line interpreter and run the following command:
 
-```python
+```bash
 python3 memgraph-to-nx.py
 ```
 
@@ -143,7 +137,7 @@ print(graph[can_etype].num_edges)
 
 To run it, open a command-line interpreter and run the following command:
 
-```python
+```bash
 python3 memgraph-to-pyg.py
 ```
 

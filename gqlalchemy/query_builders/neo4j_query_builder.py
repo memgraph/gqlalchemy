@@ -12,6 +12,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+"""The Neo4j query builder."""
+
 from gqlalchemy.query_builders.declarative_base import (  # noqa F401
     DeclarativeBase,
     Call,
@@ -27,5 +29,22 @@ from gqlalchemy.vendors.neo4j import Neo4j
 
 
 class Neo4jQueryBuilder(DeclarativeBase):
+    """The query builder for Neo4j.
+
+    It has the methods of [`DeclarativeBase`][gqlalchemy.query_builders.declarative_base.DeclarativeBase].
+
+    Args:
+        connection: The [`Neo4j`][gqlalchemy.vendors.neo4j.Neo4j] client that runs the query.
+
+    Example:
+        ```python
+        from gqlalchemy import Neo4j, Neo4jQueryBuilder
+
+        db = Neo4j(host="localhost", port=7687, username="neo4j", password="test")
+        Neo4jQueryBuilder(connection=db).match().node(labels="Person", variable="p").return_(results="p").execute()
+        # MATCH (p:Person) RETURN p;
+        ```
+    """
+
     def __init__(self, connection: Neo4j):
         super().__init__(connection)

@@ -56,14 +56,16 @@ from the GitHub Actions tab:
    version as input. It runs the Linux tests on `main`, then creates a
    `prepare-release/v<version>` branch that sets the version in
    `pyproject.toml`, adds the pull requests merged since the last release to
-   `docs/changelog.md`, regenerates the API reference docs, and opens a pull
-   request against `main`. Review the version, changelog and docs, then merge it.
+   `docs/changelog.md`, checks that the docs build, and opens a pull request
+   against `main`. Review the version and changelog, then merge it. The API
+   reference is generated from the docstrings when the docs are built, so there
+   is nothing to regenerate.
 2. **Release** (`.github/workflows/release.yml`), run against `main` after the
    prepare-release pull request is merged. It reads the version from
    `pyproject.toml`, builds the packages with uv and publishes them (to Test
    PyPI by default; uncheck the `test` input to publish to
    [PyPI](https://pypi.org/project/GQLAlchemy/)), creates the `v<version>`
-   tag, deploys the docs to GitHub Pages and creates the [GitHub
+   tag, builds the docs with Zensical and deploys them to GitHub Pages, and creates the [GitHub
    release](https://github.com/memgraph/gqlalchemy/releases). The `dry_run`
    input skips the tag, docs and GitHub release.
 

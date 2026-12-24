@@ -18,7 +18,7 @@ Through this guide, you will learn how to use GQLAlchemy to manage your Memgraph
 
 ## Get storage information
 
-To retrieve **detailed storage information** about your Memgraph instance, use the [`get_storage_info()`](../reference/gqlalchemy/vendors/memgraph.md#get_storage_info) method. It returns information such as vertex count, edge count, memory usage, and disk usage.
+To retrieve **detailed storage information** about your Memgraph instance, use the [`get_storage_info()`][gqlalchemy.vendors.memgraph.Memgraph.get_storage_info] method. It returns information such as vertex count, edge count, memory usage, and disk usage.
 
 ```python
 from gqlalchemy import Memgraph
@@ -32,7 +32,7 @@ for item in storage_info:
 
 ## Get build information
 
-To retrieve **build information** about the running Memgraph instance, use the [`get_build_info()`](../reference/gqlalchemy/vendors/memgraph.md#get_build_info) method. It returns information such as the build type (optimization level).
+To retrieve **build information** about the running Memgraph instance, use the [`get_build_info()`][gqlalchemy.vendors.memgraph.Memgraph.get_build_info] method. It returns information such as the build type (optimization level).
 
 ```python
 from gqlalchemy import Memgraph
@@ -46,7 +46,7 @@ for item in build_info:
 
 ## Analyze graph statistics
 
-Memgraph can analyze the graph to calculate statistics that help it select more optimal indexes and speed up `MERGE` operations. Use the [`analyze_graph()`](../reference/gqlalchemy/vendors/memgraph.md#analyze_graph) and [`delete_graph_statistics()`](../reference/gqlalchemy/vendors/memgraph.md#delete_graph_statistics) methods to manage these statistics.
+Memgraph can analyze the graph to calculate statistics that help it select more optimal indexes and speed up `MERGE` operations. Use the [`analyze_graph()`][gqlalchemy.vendors.memgraph.Memgraph.analyze_graph] and [`delete_graph_statistics()`][gqlalchemy.vendors.memgraph.Memgraph.delete_graph_statistics] methods to manage these statistics.
 
 ### Analyze all labels
 

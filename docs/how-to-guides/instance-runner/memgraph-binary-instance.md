@@ -3,13 +3,6 @@
 Through this guide, you will learn how to start, stop, connect to and monitor
 Memgraph instances with GQLAlchemy.
 
-!!! info
-    You can also use this feature with Neo4j:
-
-    ```python
-    db = Neo4j(host="localhost", port="7687", username="neo4j", password="test")
-    ```
-
 First, perform all the necessary imports:
 
 ```python
@@ -17,6 +10,8 @@ from gqlalchemy.instance_runner import MemgraphInstanceBinary
 ```
 
 ## Start the Memgraph instance
+
+See [`MemgraphInstanceBinary`][gqlalchemy.instance_runner.MemgraphInstanceBinary] in the reference for all arguments.
 
 !!! warning
     In order to start a Memgraph instance that you installed using `dpkg`, you need
@@ -28,7 +23,7 @@ connection object:
 
 ```python
 memgraph_instance = MemgraphInstanceBinary(
-    host="0.0.0.0", port=7698, binary_path="/usr/lib/memgraph/memgraph", user="memgraph"
+    host="0.0.0.0", port=7687, binary_path="/usr/lib/memgraph/memgraph", user="memgraph"
 )
 memgraph = memgraph_instance.start_and_connect(restart=False)
 ```
@@ -47,12 +42,13 @@ We used the default values for the arguments:
 After we have created the connection, we can start querying the database:
 
 ```python
-memgraph.execute_and_fetch("RETURN 'Memgraph is running' AS result"))[0]["result"]
+result = next(memgraph.execute_and_fetch("RETURN 'Memgraph is running' AS result"))
+print(result["result"])
 ```
 
 ## Pass configuration flags
 
-You can pass [configuration flags](htps://memgraph.com/docs/configuration/configuration-settings)
+You can pass [configuration flags](https://memgraph.com/docs/configuration/configuration-settings)
 using a dictionary:
 
 ```python

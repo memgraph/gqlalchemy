@@ -12,6 +12,10 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+"""Translation between PyTorch Geometric (PyG) graphs and the graph stored in Memgraph.
+
+Needs the `torch_pyg` extra."""
+
 from torch_geometric.data import HeteroData, Data
 import torch
 
@@ -29,6 +33,20 @@ from gqlalchemy.memgraph_constants import (
 
 
 class PyGTranslator(Translator):
+    """Translates between PyTorch Geometric (PyG) graphs and the graph stored in Memgraph.
+
+    Needs the `torch_pyg` extra.
+
+    Args:
+        host: The Memgraph host.
+        port: The Memgraph port.
+        username: The username for Memgraph.
+        password: The password for Memgraph.
+        encrypted: Whether the connection is encrypted with SSL.
+        client_name: The client name sent to Memgraph.
+        lazy: Whether results are fetched lazily.
+    """
+
     def __init__(
         self,
         host: str = MG_HOST,
@@ -43,11 +61,15 @@ class PyGTranslator(Translator):
 
     @classmethod
     def get_node_properties(cls, graph, node_label: str, node_id: int):
-        """Extracts node properties from heterogeneous graph based on the node_label.
+        """Returns the properties of one node of a heterogeneous graph.
+
         Args:
-            graph: A reference to the PyG graph.
-            node_label: Node label
-            node_id: Node_id
+            graph (torch_geometric.data.HeteroData): The PyG graph.
+            node_label: The node type.
+            node_id: The index of the node within its node type.
+
+        Returns:
+            (dict[str, Any]): The node's value of each node attribute except `num_nodes`.
         """
         node_properties = {}
         for iter_node_label, iter_node_properties in graph.node_items():
@@ -61,11 +83,15 @@ class PyGTranslator(Translator):
 
     @classmethod
     def extract_node_edge_properties_from_homogeneous_graph(cls, graph):
-        """Homogenous graph don't have node and etype properties so it is hard to extract node and edge attributes.
+        """Splits the attributes of a homogeneous graph into node attributes and edge attributes.
+
+        `edge_index` is left out.
+
         Args:
-            graph: Data = reference to the PyG graph.
+            graph (torch_geometric.data.Data): The PyG graph.
+
         Returns:
-            node and edge attributes as dictionaries
+            (tuple[dict[str, Any], dict[str, Any]]): The node attributes and the edge attributes, by name.
         """
         graph_data = graph.to_dict()
         graph_data.pop(EDGE_INDEX, None)
@@ -74,19 +100,33 @@ class PyGTranslator(Translator):
         return node_properties, etype_properties
 
     def to_cypher_queries(self, graph):
-        """Produce cypher queries for data saved as part of thePyG graph. The method handles both homogeneous and heterogeneous graph.
-        The method converts 1D as well as multidimensional features. If there are some isolated nodes inside the graph, they won't get transferred. Nodes and edges
-         created in Memgraph DB will, for the consistency reasons, have property `pyg_id` set to the id they have as part of the PyG graph. Note that this method doesn't insert anything inside
-         the database, it just creates cypher queries. To insert queries the following code can be used:
-         >>> memgraph = Memgraph()
-         pyg_graph = HeteroData(...)
-         for query in PyGTranslator().to_cypher_queries(pyg_graph):
-            memgraph.execute(query)
+        """Returns the Cypher queries that create a PyG graph in Memgraph.
 
-         Args:
-            graph: A reference to the PyG graph.
+        Handles homogeneous (`Data`) and heterogeneous (`HeteroData`) graphs and converts 1D and
+        multidimensional features to properties. Each edge becomes one `MERGE` query for its two nodes and the
+        relationship between them, so isolated nodes aren't transferred. The nodes and relationships get a
+        `pyg_id` property with their index in the PyG graph. In a heterogeneous graph, node types become labels
+        and edge types relationship types; in a homogeneous graph, all nodes get the label `NODE` and all
+        relationships the type `RELATIONSHIP`. The queries aren't run; use
+        [`GraphImporter`][gqlalchemy.transformations.importing.graph_importer.GraphImporter] to import the
+        graph directly.
+
+        Args:
+            graph (torch_geometric.data.Data | torch_geometric.data.HeteroData): The PyG graph.
+
         Returns:
-            cypher queries.
+            (list[str]): The Cypher queries. Empty if `graph` is `None` or not a PyG graph.
+
+        Examples:
+            ```python
+            from gqlalchemy import Memgraph
+            from gqlalchemy.transformations.translators.pyg_translator import PyGTranslator
+
+            # pyg_graph is a torch_geometric.data.Data or HeteroData object
+            memgraph = Memgraph()
+            for query in PyGTranslator().to_cypher_queries(pyg_graph):
+                memgraph.execute(query)
+            ```
         """
         queries = []
         if graph is None:
@@ -152,12 +192,19 @@ class PyGTranslator(Translator):
         return queries
 
     def get_instance(self):
-        """Create instance of PyG graph from all edges that are inside Memgraph. Currently, isolated nodes are ignored because they don't contribute in message passing neural networks. Only numerical features
-        that are set on all nodes or all edges are transferred to the PyG instance since this is PyG's requirement. That means that any string values properties won't be transferred, as well as numerical properties
-        that aren't set on all nodes. However, features that are of type list are transferred to the PyG instance and can be used as any other feature in the PyG graph. Regardless of data residing inside Memgraph database, the created
-        PyG graph is a heterograph instance.
+        """Returns the graph stored in Memgraph as a heterogeneous PyG graph.
+
+        Only nodes with relationships are included, because isolated nodes don't contribute to message passing.
+        The labels of a node, joined with `:`, give its node type (`NODE` if it has none), and edge types are
+        `(source node type, relationship type, destination node type)` triplets. A numeric property (a number or
+        a list of numbers) is transferred as a `float32` feature only if every node of the type, or every edge of
+        the type, has it; other properties, such as strings, are left out.
+
         Returns:
-            PyG heterograph instance.
+            (torch_geometric.data.HeteroData): The graph, also when the data in Memgraph has a single node type.
+
+        Raises:
+            ValueError: When PyG's validation of the created graph fails.
         """
         # Parse into nice data structures
         src_nodes, dest_nodes, node_features, edge_features, mem_indexes = self._parse_memgraph()

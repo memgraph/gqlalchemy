@@ -16,13 +16,6 @@ data is located, here are two guides on how to import it to Memgraph:
 - [Using a cloud storage solution](#using-a-cloud-storage-solution)
 
 !!! info
-    You can also use this feature with Neo4j:
-
-    ```python
-    db = Neo4j(host="localhost", port="7687", username="neo4j", password="test")
-    ```
-
-!!! info
     The features below aren’t included in the default GQLAlchemy installation. To use them, make sure to [install GQLAlchemy](../../installation.md) with the relevant extras.
 
 ## Loading a CSV file from the local file system
@@ -31,17 +24,17 @@ Let's say you have a simple dataset stored in CSV files:
 
 `/home/user/table_data/individual.csv`:
 ```csv
-ind_id, name, surname, add_id
-1, Ivan,  Horvat, 2
-2, Marko, Andric, 2
-3, Luka,  Lukic,  1
+ind_id,name,surname,add_id
+1,Ivan,Horvat,2
+2,Marko,Andric,2
+3,Luka,Lukic,1
 ```
 
 `/home/user/table_data/address.csv`:
 ```csv
-add_id, street, num, city
-1, Ilica,    2,  Zagreb
-2, Broadway, 12, New York
+add_id,street,num,city
+1,Ilica,2,Zagreb
+2,Broadway,12,New York
 ```
 
 To create a translation from table to graph data, you need to define a **data
@@ -50,15 +43,15 @@ dictionary, but it is recommended to use a YAML file structured like this:
 
 ```yaml
 indices:    # indices to be created for each table
-  individuals:    # name of table containing individuals with ind_id
+  individual:    # name of table containing individuals with ind_id
   - ind_id
   address:
   - add_id
 
 
 name_mappings:    # how we want to name node labels
-  individuals:
-    label: INDIVIDUAL    # nodes made from individuals table will have INDIVIDUAL label
+  individual:
+    label: INDIVIDUAL    # nodes made from individual table will have INDIVIDUAL label
   address:
     label: ADDRESS
     column_names_mapping: {"current_column_name": "mapped_name"}    # (optional) map column names
@@ -66,13 +59,13 @@ name_mappings:    # how we want to name node labels
 
 one_to_many_relations:
   address: []        # currently needed, leave [] if no relations to define
-  individuals:
+  individual:
     - foreign_key: # foreign key used for mapping;
         column_name: add_id         # specifies its column
         reference_table: address    # name of table from which the foreign key is taken
         reference_key: add_id       # column name in reference table from which the foreign key is taken
       label: LIVES_IN        # label applied to relationship created
-        from_entity: False     # (optional) define direction of relationship created
+      from_entity: False     # (optional) define direction of relationship created
 
 
 many_to_many_relations:       # intended to be used in case of associative tables
@@ -121,6 +114,9 @@ one_to_many_relations:
 In order to read the data configuration from the YAML file, run:
 
 ```python
+import yaml
+from yaml import SafeLoader
+
 with open("./example.yaml", "r") as stream:
     try:
         parsed_yaml = yaml.load(stream, Loader=SafeLoader)
@@ -129,12 +125,16 @@ with open("./example.yaml", "r") as stream:
 ```
 
 Having defined the data configuration for the translation, all you need to do is
-make an instance of an `Importer` and call `translate()`.
+make an instance of an importer and call `translate()`:
 
 ```python
+from gqlalchemy import Memgraph
+from gqlalchemy.transformations.importing.loaders import CSVLocalFileSystemImporter
+
 importer = CSVLocalFileSystemImporter(
     data_configuration=parsed_yaml,
     path="/home/user/table_data/",
+    memgraph=Memgraph(),
 )
 
 importer.translate(drop_database_on_start=True)
@@ -146,15 +146,15 @@ Relationships can also be defined using a third, associative table.
 
 `/home/user/table_data/tenant.csv`:
 ```csv
-ind_id, add_id, duration
-1, 2, 21
-2, 2, 3
-3, 1, 5
+ind_id,add_id,duration
+1,2,21
+2,2,3
+3,1,5
 ```
 
 We need to extend our data configuration YAML file to include the `many_to_many_relations`, like so:
 
-```
+```yaml
 indices:
   address:
     - add_id
@@ -199,13 +199,21 @@ To connect to Azure Blob, simply change the Importer object you are using. Like
 above, first, define a data configuration object and then simply call:
 
 ```python
+from gqlalchemy.transformations.importing.loaders import ParquetAzureBlobFileSystemImporter
+
 importer = ParquetAzureBlobFileSystemImporter(
     container_name="test",
     data_configuration=parsed_yaml,
     account_name="your_account_name",
     account_key="your_account_key",
 )
+importer.translate(drop_database_on_start=True)
 ```
+
+The S3 importers (for example `ParquetS3FileSystemImporter`) work the same way, with
+a `bucket_name` and the S3 credentials (`access_key`, `secret_key`, `region`)
+instead. See the [loaders reference][gqlalchemy.transformations.importing.loaders]
+for all importers and their arguments.
 
 Hopefully, this guide has taught you how to import table data into Memgraph. If
 you have any more questions, join our community and ping us on

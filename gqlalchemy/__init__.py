@@ -12,6 +12,31 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+"""GQLAlchemy, an object graph mapper (OGM) and query builder for Memgraph and Neo4j.
+
+The most used classes and functions can be imported straight from `gqlalchemy`:
+
+- Database clients: [`Memgraph`][gqlalchemy.vendors.memgraph.Memgraph] and
+  [`Neo4j`][gqlalchemy.vendors.neo4j.Neo4j].
+- OGM models: [`Node`][gqlalchemy.models.Node], [`Relationship`][gqlalchemy.models.Relationship],
+  [`Path`][gqlalchemy.models.Path] and [`Field`][gqlalchemy.models.Field], plus the index, constraint,
+  stream and trigger models in [`gqlalchemy.models`][gqlalchemy.models].
+- Query builders: [`QueryBuilder`][gqlalchemy.query_builders.memgraph_query_builder.QueryBuilder]
+  (also importable as `MemgraphQueryBuilder`),
+  [`Neo4jQueryBuilder`][gqlalchemy.query_builders.neo4j_query_builder.Neo4jQueryBuilder] and the
+  clause shortcuts `match`, `create`, `merge`, `call`, `unwind`, `with_`, `foreach`, `return_` and
+  `load_csv` (see [`gqlalchemy.query_builders.declarative_base`][gqlalchemy.query_builders.declarative_base]).
+- Instance runners: [`MemgraphInstanceBinary`][gqlalchemy.instance_runner.MemgraphInstanceBinary] and
+  [`MemgraphInstanceDocker`][gqlalchemy.instance_runner.MemgraphInstanceDocker].
+- On-disk property storage: [`SQLitePropertyDatabase`][gqlalchemy.disk_storage.SQLitePropertyDatabase].
+- Exceptions: [`GQLAlchemyError`][gqlalchemy.exceptions.GQLAlchemyError] and the others in
+  [`gqlalchemy.exceptions`][gqlalchemy.exceptions].
+
+Graph import and export (NetworkX, PyG and table data) live in
+[`gqlalchemy.transformations`][gqlalchemy.transformations], and the graph algorithm helpers in
+[`gqlalchemy.graph_algorithms`][gqlalchemy.graph_algorithms].
+"""
+
 import warnings
 from pydantic import validator as _validator  # noqa F401
 

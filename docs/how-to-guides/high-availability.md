@@ -23,7 +23,7 @@ each query to the right data instance — writes to the main, reads to a replica
 
 ## Route a client through a coordinator
 
-Create a [`Memgraph`](../reference/gqlalchemy/vendors/memgraph.md) client with
+Create a [`Memgraph`][gqlalchemy.vendors.memgraph.Memgraph] client with
 `routing=True` and point its `host`/`port` at a cluster **coordinator** rather
 than a specific data instance. GQLAlchemy fetches the cluster topology from the
 coordinator and routes queries accordingly:
@@ -79,8 +79,8 @@ writer = Memgraph(
 
 ## Run managed transactions
 
-For failover-safe operations, use [`execute_write()`](../reference/gqlalchemy/vendors/memgraph.md#execute_write)
-and [`execute_read()`](../reference/gqlalchemy/vendors/memgraph.md#execute_read).
+For failover-safe operations, use [`execute_write()`][gqlalchemy.vendors.memgraph.Memgraph.execute_write]
+and [`execute_read()`][gqlalchemy.vendors.memgraph.Memgraph.execute_read].
 Each takes a `work` callable that receives a transaction object exposing the
 usual `execute` / `execute_and_fetch`; the transaction is routed (writes to the
 main, reads to a replica), committed for you, and **retried automatically** if
@@ -117,7 +117,7 @@ total = db.execute_read(count_people)
 
 If a managed transaction cannot complete even after refreshing the routing table
 and exhausting its retries, GQLAlchemy raises
-[`GQLAlchemyTransientError`](../reference/gqlalchemy/exceptions.md) — a subclass
+[`GQLAlchemyTransientError`][gqlalchemy.exceptions.GQLAlchemyTransientError] — a subclass
 of `GQLAlchemyDatabaseError`, so existing error handling keeps working while
 letting you single out retryable failures:
 
@@ -150,7 +150,7 @@ db = Memgraph(
 ## Inspect the routing table
 
 To see the topology the coordinator reports, use
-[`get_routing_table()`](../reference/gqlalchemy/vendors/memgraph.md#get_routing_table).
+[`get_routing_table()`][gqlalchemy.vendors.memgraph.Memgraph.get_routing_table].
 It returns a dict with `ttl`, `write`, `read` and `route` entries:
 
 ```python

@@ -16,7 +16,7 @@ on:
         type: boolean
         default: true
       publish_docs:
-        description: "Publish docs (mkdocs gh-deploy)"
+        description: "Publish docs (Zensical build, deployed to GitHub Pages)"
         required: false
         type: boolean
         default: true
@@ -117,6 +117,11 @@ jobs:
   publish-docs:
     name: Publish Docs
     if: ${{ inputs.dry_run == false && inputs.publish_docs == true }}
+    # The called workflow deploys with the Pages actions, which need these.
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     uses: ./.github/workflows/publish-docs.yml
     secrets: inherit
 

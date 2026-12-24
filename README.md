@@ -88,17 +88,17 @@ uv sync --extra torch_pyg # PyTorch Geometric support (also includes torch)
 To run the tests, make sure you have an [active Memgraph instance](https://memgraph.com/docs/getting-started), and execute one of the following commands:
 
 ```bash
-uv run pytest . -k "not slow" # If all extras installed
+uv run pytest -m "not slow and not ubuntu and not docker" # If all extras are installed
 
-uv run pytest . -k "not slow and not extras" # Otherwise
+uv run pytest -m "not slow and not ubuntu and not docker and not extras" # Otherwise
 ```
 
 If you’ve installed only certain extras, it’s also possible to run their associated tests:
 
 ```bash
-uv run pytest . -k "arrow"
-uv run pytest . -k "docker"
-uv run pytest . -k "pyg"
+uv run pytest -m "arrow"
+uv run pytest -m "docker"
+uv run pytest -m "pyg"
 ```
 
 ## Development (how to build)
@@ -106,28 +106,23 @@ uv run pytest . -k "pyg"
 ```bash
 uv run ruff check .
 uv run ruff format .
-uv run pytest . -k "not slow and not extras"
+uv run pytest -m "not slow and not ubuntu and not docker and not extras"
 ```
 
 ## Documentation
 
 The GQLAlchemy documentation is available on [GitHub](https://memgraph.github.io/gqlalchemy/).
 
-The reference guide can be generated from the code by executing:
+The docs are built with [Zensical](https://zensical.org/) from the Markdown files in the `docs`
+directory and `zensical.toml`. The API reference is generated from the docstrings in the code
+with [mkdocstrings](https://mkdocstrings.github.io/python/) on every build. To preview the docs locally, run:
 
-```
-pip3 install pydoc-markdown
-pydoc-markdown
+```bash
+uv run --group docs zensical serve
 ```
 
-Other parts of the documentation are written and located at docs directory. To test the documentation locally execute:
-
-```
-pip3 install mkdocs
-pip3 install mkdocs-material
-pip3 install pymdown-extensions
-mkdocs serve
-```
+CI builds the docs with `uv run --group docs zensical build --strict`, which fails on broken links
+and references.
 
 ## License
 

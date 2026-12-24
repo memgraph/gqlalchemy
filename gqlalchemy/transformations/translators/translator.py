@@ -12,6 +12,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+"""The abstract base class for translators between Memgraph and Python graph libraries."""
+
 from abc import ABC, abstractmethod
 from typing import Callable, List, Set, Dict, Tuple
 from collections import defaultdict
@@ -39,6 +41,28 @@ from gqlalchemy import Memgraph, Match
 
 
 class Translator(ABC):
+    """Abstract base class for translators between the graph stored in Memgraph and a Python graph library.
+
+    A translator turns a Python graph into Cypher queries that create it in Memgraph (`to_cypher_queries()`),
+    and builds a Python graph from the data in Memgraph (`get_instance()`). The implementations are
+    [`NxTranslator`][gqlalchemy.transformations.translators.nx_translator.NxTranslator] for NetworkX and
+    [`PyGTranslator`][gqlalchemy.transformations.translators.pyg_translator.PyGTranslator] for PyTorch Geometric.
+
+    Args:
+        host: The Memgraph host.
+        port: The Memgraph port.
+        username: The username for Memgraph.
+        password: The password for Memgraph.
+        encrypted: Whether the connection is encrypted with SSL.
+        client_name: The client name sent to Memgraph.
+        lazy: Whether results are fetched lazily.
+
+    Attributes:
+        connection: The connection to Memgraph.
+        merge_labels: Joins a set of labels, sorted, with `:`, or returns the given default label if the set
+            is empty.
+    """
+
     # Lambda function to concat list of labels
     merge_labels: Callable[[Set[str]], str] = lambda labels, default_node_label: (
         LABELS_CONCAT.join([label for label in sorted(labels)]) if len(labels) else default_node_label
@@ -60,12 +84,13 @@ class Translator(ABC):
 
     @abstractmethod
     def to_cypher_queries(graph):
-        """Abstract method which doesn't know how to produce cypher queries for a specific graph type and thus needs to be overridden.
+        """Returns the Cypher queries that create the given graph in Memgraph. Subclasses implement it.
+
         Args:
-            graph: Can be of any type supported by the derived Translator object.
+            graph (Any): A graph of the type the subclass supports.
 
         Raises:
-            NotImplementedError: The method must be override by a specific translator.
+            NotImplementedError: When a subclass doesn't override it.
         """
         raise NotImplementedError(
             "Subclasses must override this method to produce cypher queries for specific graph type."
@@ -73,10 +98,10 @@ class Translator(ABC):
 
     @abstractmethod
     def get_instance():
-        """Abstract method which doesn't know how to create the concrete instance so it needs to be overridden.
+        """Returns the graph stored in Memgraph as a graph of the subclass's type. Subclasses implement it.
 
         Raises:
-            NotImplementedError: The method must be override by a specific translator.
+            NotImplementedError: When a subclass doesn't override it.
         """
         raise NotImplementedError(
             "Subclasses must override this method to correctly parse query results for specific graph type."
@@ -84,12 +109,14 @@ class Translator(ABC):
 
     @classmethod
     def _is_most_inner_type_number(cls, obj):
-        """Checks if the most inner object type is a type derived from Number. E.g For a List[List[int]] return True
+        """Checks whether the innermost value of a (nested) list is a number, for example `True` for `[[1, 2]]`.
+
         Args:
-            obj: Object that will be checked.
+            obj (Any): The value to check.
 
         Returns:
-            None if the object is empty(type cannot be inferred) or the type of the most inner object.
+            (bool | int): Whether the innermost value is a `numbers.Number`. A falsy `0` if a list on the way is
+                empty.
         """
         if isinstance(obj, list):
             return len(obj) and Translator._is_most_inner_type_number(obj[0])
@@ -98,12 +125,18 @@ class Translator(ABC):
 
     @classmethod
     def validate_features(cls, features: List, expected_num: int):
-        """Return true if features are okay to be set on all nodes/features.
+        """Converts features to a tensor if there is one for each node or edge.
+
         Args:
-            features: To be set on all nodes. It can be anything that can be converted to torch tensor.
-            expected_num: This can be number of nodes or number of edges depending on whether features will be set on nodes or edges.
+            features: The features, one per node or edge, in any form `torch.tensor()` accepts.
+            expected_num: The number of nodes or edges the features are for.
+
         Returns:
-            None if features cannot be set or tensor of same features.
+            (torch.Tensor | None): The features as a `float32` tensor, or `None` if their number isn't
+                `expected_num` or they can't be converted to a tensor.
+
+        Raises:
+            ModuleNotFoundError: When PyTorch isn't installed.
         """
         raise_if_not_imported(dependency=torch, dependency_name="torch")
 
@@ -116,6 +149,15 @@ class Translator(ABC):
 
     @classmethod
     def get_properties(cls, properties, entity_id):
+        """Returns the properties of one entity from property values stored per property.
+
+        Args:
+            properties (dict[str, Sequence]): A sequence of values for each property name, indexed by entity.
+            entity_id (int): The index of the entity.
+
+        Returns:
+            (dict[str, Any]): The entity's value for each property.
+        """
         properties_ret = {}
         for property_key, property_values in properties.items():
             properties_ret[property_key] = property_values[entity_id]
@@ -190,6 +232,20 @@ class Translator(ABC):
         dest_node_label,
         dest_node_properties,
     ):
+        """Returns a Cypher query that merges two nodes and a relationship between them.
+
+        Args:
+            source_node_label (str): The label of the source node.
+            source_node_properties (dict[str, Any]): The properties of the source node.
+            edge_type (str): The type of the relationship.
+            edge_properties (dict[str, Any]): The properties of the relationship.
+            dest_node_label (str): The label of the destination node.
+            dest_node_properties (dict[str, Any]): The properties of the destination node.
+
+        Returns:
+            (str): The query, for example
+                `MERGE (n:Person {id: 1}) MERGE (m:Person {id: 2}) MERGE (n)-[r:KNOWS {since: 2020}]->(m)`.
+        """
         return (
             f"MERGE (n:{source_node_label} {to_cypher_properties(source_node_properties)}) "
             f"MERGE (m:{dest_node_label} {to_cypher_properties(dest_node_properties)}) "
@@ -197,18 +253,20 @@ class Translator(ABC):
         )
 
     def get_all_edges_from_db(self):
-        """Returns all edges from the database.
+        """Returns all relationships in the database with their start and end nodes.
+
         Returns:
-            Query results when finding all edges.
+            (Iterator[dict[str, Any]]): The results of `MATCH (n)-[r]->(m) RETURN *`, with the keys `n`, `r` and `m`.
         """
         return (
             Match(connection=self.connection).node(variable="n").to(variable="r").node(variable="m").return_().execute()
         )
 
     def get_all_isolated_nodes_from_db(self):
-        """Returns all isolated nodes from the database.
+        """Returns all nodes without relationships in the database.
+
         Returns:
-            Query results for finding all isolated nodes.
+            (Iterator[dict[str, Any]]): The results of `MATCH (n) WHERE degree(n) = 0 RETURN *`, with the key `n`.
         """
         return (
             Match(connection=self.connection)

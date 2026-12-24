@@ -186,6 +186,43 @@ jobs:
           path: /var/log/memgraph
           overwrite: true
 
+  docs:
+    name: Build docs
+    # Same events as the Ubuntu job.
+    if: >-
+      ${{ (github.event_name == 'pull_request' && !github.event.pull_request.draft)
+          || github.event_name == 'push'
+          || (github.event_name == 'workflow_dispatch' && inputs.run_linux == true) }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+
+      - name: Install docs dependencies
+        run: |
+          uv sync --locked --group docs
+
+      # Strict mode fails on broken links and anchors and on unresolved references.
+      - name: Build docs
+        run: |
+          uv run --no-sync zensical build --clean --strict
+
+      # Zensical doesn't report griffe's docstring parsing warnings, so check them here.
+      # Missing docstrings are caught by ruff (the D1 rules) in the Ubuntu job.
+      - name: Check docstrings
+        run: |
+          uv run --no-sync python scripts/check_docstrings.py
+
   # Client-side routing against a Memgraph HA cluster. HA needs an Enterprise licence, which
   # only our own runners can fetch, so these tests run here rather than in the job above
   # (where the ones that need a cluster skip themselves).

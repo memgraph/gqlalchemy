@@ -1,0 +1,129 @@
+# Docs site config for Zensical (https://zensical.org/).
+# Build: uv run --group docs zensical build --strict
+# Preview: uv run --group docs zensical serve
+
+[project]
+site_name = "GQLAlchemy Documentation"
+site_url = "https://memgraph.github.io/gqlalchemy/"
+site_description = "GQLAlchemy is a Python object graph mapper (OGM) and query builder for Memgraph."
+repo_url = "https://github.com/memgraph/gqlalchemy"
+repo_name = "memgraph/gqlalchemy"
+edit_uri = "edit/main/docs/"
+docs_dir = "docs"
+site_dir = "site"
+extra_css = ["stylesheets/extra.css"]
+
+nav = [
+  { "Getting Started" = "index.md" },
+  { "Installation" = "installation.md" },
+  { "Import data" = "import-data.md" },
+  { "How-to guides" = [
+    { "Overview" = "how-to-guides/overview.md" },
+    { "Use object graph mapper" = "how-to-guides/ogm.md" },
+    { "Use query builder" = "how-to-guides/query-builder.md" },
+    { "Manage streams" = [
+      { "Kafka streams" = "how-to-guides/streams/kafka-streams.md" },
+      { "Pulsar streams" = "how-to-guides/streams/pulsar-streams.md" },
+    ] },
+    { "Import data from different sources" = [
+      { "Import table data as a graph" = "how-to-guides/loaders/import-table-data-to-graph-database.md" },
+      { "Make a custom file system importer" = "how-to-guides/loaders/make-a-custom-file-system-importer.md" },
+    ] },
+    { "Manage instances" = [
+      { "Manage Memgraph Docker instances" = "how-to-guides/instance-runner/memgraph-docker-instance.md" },
+      { "Manage Memgraph binary instances" = "how-to-guides/instance-runner/memgraph-binary-instance.md" },
+    ] },
+    { "Manage database triggers" = "how-to-guides/triggers/triggers.md" },
+    { "Use on-disk storage" = "how-to-guides/on-disk-storage/on-disk-storage.md" },
+    { "Create a graph projection" = "how-to-guides/query-builder/graph-projection.md" },
+    { "Manage Memgraph database" = "how-to-guides/manage-database.md" },
+    { "Connect to a high-availability cluster" = "how-to-guides/high-availability.md" },
+    { "Translate Python graphs" = [
+      { "Import Python graphs into Memgraph" = "how-to-guides/translators/import-python-graphs.md" },
+      { "Export data from Memgraph into Python graphs" = "how-to-guides/translators/export-python-graphs.md" },
+    ] },
+  ] },
+  { "Reference" = "reference/" },
+  { "Under the Hood" = [
+    { "Overview" = "under-the-hood/overview.md" },
+    { "Python graph translators" = "under-the-hood/python-graph-translators.md" },
+  ] },
+  { "Changelog" = "changelog.md" },
+]
+
+[project.theme]
+variant = "classic"
+logo = "assets/memgraph-logo.svg"
+favicon = "assets/images/favicon.png"
+language = "en"
+features = [
+  "content.code.copy",
+  "content.tabs.link",
+  "navigation.footer",
+  "navigation.indexes",
+  "navigation.sections",
+  "navigation.top",
+  "navigation.tracking",
+  "search.highlight",
+]
+
+[project.theme.font]
+text = "Roboto"
+code = "Roboto Mono"
+
+[project.theme.icon]
+repo = "fontawesome/brands/github"
+
+[[project.theme.palette]]
+primary = "custom"
+accent = "custom"
+
+[project.markdown_extensions]
+admonition = {}
+attr_list = {}
+md_in_html = {}
+toc.permalink = true
+pymdownx.details = {}
+pymdownx.highlight = {}
+pymdownx.inlinehilite = {}
+pymdownx.superfences = {}
+pymdownx.tabbed.alternate_style = true
+
+[[project.plugins]]
+[project.plugins.api-autonav]
+modules = ["gqlalchemy"]
+nav_section_title = "Reference"
+api_root_uri = "reference"
+exclude_private = true
+# gqlalchemy/query_modules/push_streams has no __init__.py: it holds query module files, not a package.
+on_implicit_namespace_package = "skip"
+# Internal modules: connection defaults, constants, graph type checks and the Memgraph query modules
+# (Python files loaded into Memgraph, not imported by users).
+exclude = [
+  "gqlalchemy.transformations.graph_type",
+  "gqlalchemy.memgraph_constants",
+  "gqlalchemy.transformations.constants",
+  "gqlalchemy.query_modules",
+]
+# The package page shows the package docstring (an overview of the top-level
+# imports) instead of repeating the classes documented on their own pages.
+[project.plugins.api-autonav.module_options."^gqlalchemy$"]
+members = false
+
+[[project.plugins]]
+[project.plugins.redirects.redirect_maps]
+"reference/gqlalchemy/overview.md" = "reference/gqlalchemy/index.md"
+
+[[project.plugins]]
+[project.plugins.mkdocstrings.handlers.python]
+paths = ["."]
+[project.plugins.mkdocstrings.handlers.python.options]
+docstring_style = "google"
+show_signature_annotations = true
+separate_signature = true
+members_order = "source"
+show_source = true
+show_root_heading = true
+show_symbol_type_heading = true
+show_symbol_type_toc = true
+filters = ["!^_"]

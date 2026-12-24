@@ -50,8 +50,18 @@ uv run pytest tests/memgraph tests/query_builders -m "not slow and not ubuntu an
 
 ## Docs
 
-- The docs are in `docs/` and built with MkDocs (`mkdocs.yml`). Preview them with `uvx --from mkdocs==1.6.1 --with mkdocs-material==9.7.6 mkdocs serve`.
-- `docs/reference/` is generated from docstrings with pydoc-markdown (`pydoc-markdown.yml`) by the Prepare Release workflow; don't edit it by hand. Document new public API in docstrings.
+- The docs are in `docs/` and built with [Zensical](https://zensical.org/) (`zensical.toml`). The tools are in the `docs` dependency group:
+
+  ```bash
+  uv run --group docs zensical serve            # preview on http://localhost:8000/gqlalchemy/
+  uv run --group docs zensical build --strict   # what CI runs; fails on broken links, anchors and references
+  uv run --group docs python scripts/check_docstrings.py   # griffe docstring parse warnings (CI runs this too)
+  ```
+
+- The API reference (`reference/gqlalchemy/...`) is generated from the docstrings on every build by the `api-autonav` and `mkdocstrings` plugins (config in `zensical.toml`); nothing is committed for it. Internal modules are listed in `exclude` there.
+- Docstrings are the reference, so every public module, class, method and function in `gqlalchemy/` needs one (ruff's D1 rules enforce it). Use Google style: `Args:`, `Keyword Args:`, `Returns:`, `Raises:`, `Examples:` with fenced code blocks. Write Markdown, not reST, and link other objects with autorefs, e.g. ``[`Memgraph`][gqlalchemy.vendors.memgraph.Memgraph]``. Don't repeat annotated types; give the type in parentheses only for unannotated parameters.
+- Link guides to reference entries the same way (autorefs), so the strict build checks the links.
+- Zensical is pre-1.0 and pinned to an exact version in `pyproject.toml`; check the build after upgrading it.
 
 ## Pull requests
 

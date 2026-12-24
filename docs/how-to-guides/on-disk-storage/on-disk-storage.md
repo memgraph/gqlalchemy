@@ -8,14 +8,6 @@ can be fetched after. In this how-to guide, you'll learn how to use an SQL
 database to store node properties seamlessly as if they were being stored in
 Memgraph.
 
-!!! info
-    You can also use this feature with Neo4j:
-
-    ```python
-    db = Neo4j(host="localhost", port="7687", username="neo4j", password="test")
-    ```
-
-
 ## Connect to Memgraph and an SQL database
 
 First you need to do all necessary imports and connect to the running Memgraph
@@ -51,12 +43,12 @@ indexed on label `User`. The `huge_string` property is optional, and because the
 ## Create data
 
 Next, you can create some huge string, which won't be saved into the graph
-database, but rather into the SQLite databse.
+database, but rather into the SQLite database.
 
 ```python
 my_secret = "I LOVE DUCKS" * 1000
-john = User(id=5, huge_string=my_secret).save(db)
-john2 = User(id=5).load(db)
+john = User(id=5, huge_string=my_secret).save(graphdb)
+john2 = User(id=5).load(graphdb)
 print(john2.huge_string)  # prints I LOVE DUCKS, a 1000 times
 ```
 

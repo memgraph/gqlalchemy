@@ -12,6 +12,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+"""Translation between NetworkX graphs and the graph stored in Memgraph."""
+
 from typing import Iterator, List, Dict, Any, Union
 import logging
 import multiprocessing as mp
@@ -37,12 +39,47 @@ from gqlalchemy.memgraph_constants import (
 
 
 class NetworkXGraphConstants:
+    """Names of the NetworkX node and edge attributes that hold labels, relationship types and ids."""
+
     LABELS = "labels"
     TYPE = "type"
     ID = "id"
 
 
 class NetworkXCypherBuilder:
+    """Builds the Cypher queries that create a NetworkX graph in Memgraph.
+
+    Each node becomes a `CREATE` query. The node attribute `labels` (a string or a list of strings) gives
+    its labels, and the other attributes become properties. A node without an `id` attribute gets its
+    NetworkX node ID as the `id` property. Each edge becomes a `MATCH ... CREATE` query that matches its end
+    nodes by label and `id`. The edge attribute `type` gives the relationship type (`TO` if missing), and the
+    other attributes become properties.
+
+    Args:
+        config: The settings for creating indexes and handling `NaN` values.
+
+    Raises:
+        NoNetworkXConfigException: When `config` is `None`.
+
+    Examples:
+        ```python
+        import networkx as nx
+        from gqlalchemy.transformations.translators.nx_translator import NetworkXCypherBuilder
+        from gqlalchemy.utilities import NetworkXCypherConfig
+
+        graph = nx.DiGraph()
+        graph.add_node(1, labels="Person", name="Kate")
+        graph.add_node(2, labels="Person", name="Ana")
+        graph.add_edge(1, 2, type="KNOWS", since=2020)
+        for query in NetworkXCypherBuilder(NetworkXCypherConfig(create_index=True)).yield_queries(graph):
+            print(query)
+        # CREATE (:Person {name: "Kate", id: 1});
+        # CREATE (:Person {name: "Ana", id: 2});
+        # CREATE INDEX ON :Person(id);
+        # MATCH (n:Person {id: 1}), (m:Person {id: 2}) CREATE (n)-[:KNOWS {since: 2020}]->(m);
+        ```
+    """
+
     def __init__(self, config: NetworkXCypherConfig):
         if config is None:
             raise NoNetworkXConfigException("No NetworkX configuration provided!")
@@ -50,7 +87,17 @@ class NetworkXCypherBuilder:
         self._config = config
 
     def yield_queries(self, graph: nx.Graph) -> Iterator[str]:
-        """Generates Cypher queries for creating a graph."""
+        """Yields the Cypher queries that create the graph in Memgraph.
+
+        The node queries come first, then the label indexes if `config.create_index` is set, and then the
+        relationship queries.
+
+        Args:
+            graph: The NetworkX graph. If it's `None`, nothing is yielded.
+
+        Yields:
+            The Cypher queries.
+        """
         if graph is None:
             return []
 
@@ -61,7 +108,15 @@ class NetworkXCypherBuilder:
         yield from self._nx_edges_to_cypher(graph)
 
     def yield_query_groups(self, graph: nx.Graph) -> List[Iterator[str]]:
-        """Generates Cypher queries for creating a graph by query groups."""
+        """Returns the Cypher queries that create the graph in two groups, so each group can be run in parallel.
+
+        Args:
+            graph: The NetworkX graph.
+
+        Returns:
+            Two iterators. The first yields the node queries (and the index queries if `config.create_index` is
+                set), the second the relationship queries.
+        """
 
         query_groups = []
 
@@ -139,13 +194,28 @@ class NetworkXCypherBuilder:
 
 
 class NoNetworkXConfigException(Exception):
+    """Raised when a `NetworkXCypherBuilder` is created without a configuration."""
+
     pass
 
 
 class NxTranslator(Translator):
-    """Uses original ids from Memgraph. Labels are encoded as properties. Since NetworkX allows
-    that nodes have properties of different dimensionality, this modules makes use of it and stores properties
-    as dictionary entries. All properties are saved to NetworkX data structure.
+    """Translates between NetworkX graphs and the graph stored in Memgraph.
+
+    When exporting (`get_instance()`), the NetworkX graph keeps the internal Memgraph IDs as node IDs, and all
+    properties are stored as node and edge attributes. Labels are stored in the `label` node attribute and
+    relationship types in the `type` edge attribute. When importing (`to_cypher_queries()`), the node labels
+    are read from the `labels` attribute instead; see
+    [`NetworkXCypherBuilder`][gqlalchemy.transformations.translators.nx_translator.NetworkXCypherBuilder].
+
+    Args:
+        host: The Memgraph host.
+        port: The Memgraph port.
+        username: The username for Memgraph.
+        password: The password for Memgraph.
+        encrypted: Whether the connection is encrypted with SSL.
+        client_name: The client name sent to Memgraph.
+        lazy: Whether results are fetched lazily.
     """
 
     def __init__(
@@ -162,7 +232,16 @@ class NxTranslator(Translator):
         super().__init__(host, port, username, password, encrypted, client_name, lazy)
 
     def to_cypher_queries(self, graph: nx.Graph, config: NetworkXCypherConfig = None) -> Iterator[str]:
-        """Generates a Cypher query for creating a graph."""
+        """Yields the Cypher queries that create the NetworkX graph in Memgraph.
+
+        Args:
+            graph: The NetworkX graph.
+            config: The settings for creating indexes and handling `NaN` values. Defaults to
+                `NetworkXCypherConfig()`.
+
+        Yields:
+            The Cypher queries, built by `NetworkXCypherBuilder.yield_queries()`.
+        """
 
         if config is None:
             config = NetworkXCypherConfig()
@@ -176,7 +255,17 @@ class NxTranslator(Translator):
         graph: nx.Graph,
         config: NetworkXCypherConfig = None,
     ) -> None:
-        """Generates Cypher queries and inserts data into Memgraph in parallel."""
+        """Creates the NetworkX graph in Memgraph, running the queries in parallel processes.
+
+        The nodes are created first and the relationships after them, each group split over half the CPU
+        cores. If `config.create_index` isn't set and Memgraph has no indexes, a warning is logged because
+        matching the end nodes of relationships is slow without them.
+
+        Args:
+            graph: The NetworkX graph.
+            config: The settings for creating indexes and handling `NaN` values. Defaults to
+                `NetworkXCypherConfig()`.
+        """
         if config is None:
             config = NetworkXCypherConfig()
 
@@ -254,8 +343,14 @@ class NxTranslator(Translator):
             )
 
     def get_instance(self):
-        """Creates NetworkX instance of the graph from the data residing inside Memgraph. Since NetworkX doesn't support labels in a way Memgraph does, labels
-        are encoded as a node and edge properties.
+        """Returns the graph stored in Memgraph as a NetworkX graph.
+
+        The node IDs are the internal Memgraph IDs. Properties become node and edge attributes, the labels of a
+        node are joined with `:` into the `label` attribute (`NODE` if it has none), and the relationship type
+        is stored in the `type` attribute. Isolated nodes are included.
+
+        Returns:
+            (networkx.DiGraph): The graph.
         """
         # Get all nodes and edges from the database (connected nodes)
         rel_results = self.get_all_edges_from_db()

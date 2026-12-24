@@ -5,17 +5,12 @@ as pip and uv, and by building it from source.
 
 ## Prerequisites
 
-To install GQLAlchemy, you will need the following:
+To install GQLAlchemy, you will need **Python 3.11 or newer**.
 
-- **Python 3.11+**
-- [`pymgclient`](https://github.com/memgraph/pymgclient):
-
-    * Install `pymgclient` [build prerequisites](https://memgraph.github.io/pymgclient/introduction.html#build-prerequisites)
-    * Install `pymgclient` via pip:
-
-    ```bash
-    pip install --user pymgclient
-    ```
+GQLAlchemy connects to Memgraph with [`pymgclient`](https://github.com/memgraph/pymgclient),
+which pip installs with GQLAlchemy. pymgclient publishes wheels for the common
+platforms; if pip has to build it from source on yours, install the
+[pymgclient build prerequisites](https://memgraph.github.io/pymgclient/introduction.html#build-prerequisites) first.
 
 !!! note
     GQLAlchemy is tested on Python `3.11` through `3.14` in CI.
@@ -79,15 +74,23 @@ uv sync --extra torch_pyg # PyTorch Geometric support (also includes torch)
 To run the tests, make sure you have an [active Memgraph instance](https://memgraph.com/docs/getting-started/install-memgraph), and execute one of the following commands:
 
 ```bash
-uv run pytest . -k "not slow" # If all extras installed
+uv run pytest -m "not slow and not ubuntu and not docker" # If all extras are installed
 
-uv run pytest . -k "not slow and not extras" # Otherwise
+uv run pytest -m "not slow and not ubuntu and not docker and not extras" # Otherwise
 ```
 
 If you’ve installed only certain extras, it’s also possible to run their associated tests:
 
 ```bash
-uv run pytest . -k "arrow"
-uv run pytest . -k "docker"
-uv run pytest . -k "pyg"
+uv run pytest -m "arrow"
+uv run pytest -m "docker"
+uv run pytest -m "pyg"
+```
+
+See [`AGENTS.md`](https://github.com/memgraph/gqlalchemy/blob/main/AGENTS.md) in the repository for the Memgraph flags the tests expect.
+
+To preview these docs locally, install the `docs` dependency group and start the Zensical server:
+
+```bash
+uv run --group docs zensical serve
 ```

@@ -12,6 +12,14 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+"""Import of table data (Parquet, CSV, ORC and Feather files) from the local file system, Amazon S3 or
+Azure Blob Storage into Memgraph as a graph.
+
+Rows become nodes, and foreign keys and associative tables become relationships, as described by a data
+configuration. See [`TableToGraphImporter`][gqlalchemy.transformations.importing.loaders.TableToGraphImporter]
+for its format. Reading the files needs the `arrow` extra (PyArrow).
+"""
+
 import platform
 from abc import ABC, abstractmethod
 from enum import Enum
@@ -91,12 +99,13 @@ class ForeignKeyMapping:
 
 @dataclass(frozen=True)
 class OneToManyMapping:
-    """Class that holds the full description of a single one to many mapping in a table.
+    """A foreign key in a table that becomes a relationship.
 
     Attributes:
-        foreign_key: Foreign key used for mapping.
-        label: Label which will be applied to the relationship created from this object.
-        from_entity: Direction of the relationship created from the mapping object.
+        foreign_key: The foreign key.
+        label: The type of the relationship.
+        from_entity: Whether the relationship goes from the node of the referenced table to the node of this
+            table. By default it goes from this table's node to the referenced table's node.
     """
 
     foreign_key: ForeignKeyMapping
@@ -106,14 +115,13 @@ class OneToManyMapping:
 
 @dataclass(frozen=True)
 class ManyToManyMapping:
-    """Class that holds the full description of a single many to many mapping in a table.
-    Many to many mapping is intended to be used in case of associative tables.
+    """An associative table whose rows become relationships.
 
     Attributes:
-        foreign_key_from: Describes the source of the relationship.
-        foreign_key_to: Describes the destination of the relationship.
-        label: Label to be applied to the newly created relationship.
-        properties: Properties that will be added to the relationship created from this object (Optional).
+        foreign_key_from: The foreign key of the relationship's start node.
+        foreign_key_to: The foreign key of the relationship's end node.
+        label: The type of the relationship.
+        properties: The columns of the associative table to add to the relationship as properties.
     """
 
     foreign_key_from: ForeignKeyMapping
@@ -127,12 +135,12 @@ Mapping = Union[List[OneToManyMapping], ManyToManyMapping]
 
 @dataclass
 class TableMapping:
-    """Class that holds the full description of all of the mappings for a single table.
+    """All mappings of a single table.
 
     Attributes:
-        table_name: Name of the table.
-        mapping: All of the mappings in the table (Optional).
-        indices: List of the indices to be created for this table (Optional).
+        table_name: The table name.
+        mapping: A list of one-to-many mappings, or a many-to-many mapping for an associative table.
+        indices: The columns to create indexes on.
     """
 
     table_name: str
@@ -142,51 +150,80 @@ class TableMapping:
 
 @dataclass(frozen=True)
 class NameMappings:
-    """Class that contains new label name and all of the column name mappings for a single table.
+    """The node label and property names for a table.
 
     Attributes:
-        label: New label (Optional).
-        column_names_mapping: Dictionary containing key-value pairs in form ("column name", "property name") (Optional).
+        label: The label of the nodes created from the table. Defaults to the table name.
+        column_names_mapping: Property names by column name, for columns whose property should be named
+            differently.
     """
 
     label: Optional[str] = None
     column_names_mapping: Dict[str, str] = field(default_factory=dict)
 
     def get_property_name(self, column_name: str):
+        """Returns the property name for a column.
+
+        Args:
+            column_name: The column name.
+
+        Returns:
+            (str): The mapped property name, or `column_name` if it isn't mapped.
+        """
         return self.column_names_mapping.get(column_name, column_name)
 
 
 class NameMapper:
-    """Class that holds all name mappings for all of the collections."""
+    """Holds the name mappings of all tables.
+
+    Args:
+        mappings: The `name_mappings` part of the data configuration: a dictionary with the fields of
+            [`NameMappings`][gqlalchemy.transformations.importing.loaders.NameMappings] for each table name.
+    """
 
     def __init__(self, mappings: Dict[str, Any]) -> None:
         self._name_mappings: Dict[str, NameMappings] = {k: NameMappings(**v) for k, v in mappings.items()}
 
     def get_label(self, collection_name: str) -> str:
-        """Returns label for given collection.
+        """Returns the node label for a table.
 
         Args:
-            collection_name: Original collection name.
+            collection_name: The table name.
+
+        Returns:
+            The mapped label, or `collection_name` if the table has no mapped label.
+
+        Raises:
+            KeyError: When the table has no entry in the name mappings.
         """
         label = self._name_mappings[collection_name].label
 
         return label if label is not None else collection_name
 
     def get_property_name(self, collection_name: str, column_name: str) -> str:
-        """Returns property name for column from collection.
+        """Returns the property name for a column of a table.
 
         Args:
-            collection_name: Original collection name.
-            column_name: Original column name.
+            collection_name: The table name.
+            column_name: The column name.
+
+        Returns:
+            The mapped property name, or `column_name` if it isn't mapped.
+
+        Raises:
+            KeyError: When the table has no entry in the name mappings.
         """
         return self._name_mappings[collection_name].get_property_name(column_name=column_name)
 
 
 class FileSystemHandler(ABC):
-    """Abstract class for defining FileSystemHandler.
+    """Abstract base class for the file systems that table data is read from.
 
-    Inherit this class, define a custom data source and initialize the
-    connection.
+    Subclass it to read from another data source: pass a PyArrow or fsspec file system to the constructor and
+    implement `get_path()`.
+
+    Args:
+        fs: The file system object.
     """
 
     def __init__(self, fs: Any) -> None:
@@ -195,34 +232,36 @@ class FileSystemHandler(ABC):
 
     @property
     def fs(self):
+        """The file system object."""
         return self._fs
 
     @abstractmethod
     def get_path(self, collection_name: str) -> str:
-        """Returns complete path in specific file system. Used to read the file system
-        for a specific file.
+        """Returns the full path of a file in the file system.
+
+        Args:
+            collection_name: The file name.
+
+        Returns:
+            The path of the file.
         """
         pass
 
 
 class S3FileSystemHandler(FileSystemHandler):
-    """Handles connection to Amazon S3 service via PyArrow."""
+    """Reads files from an Amazon S3 bucket with PyArrow.
+
+    Args:
+        bucket_name: The name of the S3 bucket to read from.
+        **kwargs (Any): Passed to `pyarrow.fs.S3FileSystem`, for example `access_key` and `secret_key` (both
+            required), `region` and `session_token`.
+
+    Raises:
+        KeyError: When `access_key` or `secret_key` is missing.
+        ModuleNotFoundError: When PyArrow isn't installed.
+    """
 
     def __init__(self, bucket_name: str, **kwargs):
-        """Initializes connection and data bucket.
-
-        Args:
-            bucket_name: Name of the bucket on S3 from which to read the data
-
-        Kwargs:
-            access_key: S3 access key.
-            secret_key: S3 secret key.
-            region: S3 region.
-            session_token: S3 session token (Optional).
-
-        Raises:
-            KeyError: kwargs doesn't contain necessary fields.
-        """
         if S3_ACCESS_KEY not in kwargs:
             raise KeyError(f"{S3_ACCESS_KEY} is needed to connect to S3 storage")
         if S3_SECRET_KEY not in kwargs:
@@ -235,31 +274,30 @@ class S3FileSystemHandler(FileSystemHandler):
         self._bucket_name = bucket_name
 
     def get_path(self, collection_name: str) -> str:
-        """Get file path in file system.
+        """Returns the path of a file in the bucket.
 
         Args:
-            collection_name: Name of the file to read.
+            collection_name: The file name.
+
+        Returns:
+            The path, `<bucket_name>/<collection_name>`.
         """
         return f"{self._bucket_name}/{collection_name}"
 
 
 class AzureBlobFileSystemHandler(FileSystemHandler):
-    """Handles connection to Azure Blob service via adlfs package."""
+    """Reads files from an Azure Blob Storage container with adlfs.
+
+    Args:
+        container_name: The name of the Blob container to read from.
+        **kwargs (Any): Passed to `adlfs.AzureBlobFileSystem`, for example `account_name` (required) and
+            `account_key` or `sas_token` (one of them is required).
+
+    Raises:
+        KeyError: When `account_name`, or both `account_key` and `sas_token`, are missing.
+    """
 
     def __init__(self, container_name: str, **kwargs) -> None:
-        """Initializes connection and data container.
-
-        Args:
-            container_name: Name of the Blob container storing data.
-
-        Kwargs:
-            account_name: Account name from Azure Blob.
-            account_key: Account key for Azure Blob (Optional - if using sas_token).
-            sas_token: Shared access signature token for authentication (Optional).
-
-        Raises:
-            KeyError: kwargs doesn't contain necessary fields.
-        """
         if BLOB_ACCOUNT_KEY not in kwargs and BLOB_SAS_TOKEN not in kwargs:
             raise KeyError(f"{BLOB_ACCOUNT_KEY} or {BLOB_SAS_TOKEN} is needed to connect to Blob storage")
         if BLOB_ACCOUNT_NAME not in kwargs:
@@ -269,23 +307,28 @@ class AzureBlobFileSystemHandler(FileSystemHandler):
         self._container_name = container_name
 
     def get_path(self, collection_name: str) -> str:
-        """Get file path in file system.
+        """Returns the path of a file in the container.
 
         Args:
-            collection_name: Name of the file to read.
+            collection_name: The file name.
+
+        Returns:
+            The path, `<container_name>/<collection_name>`.
         """
         return f"{self._container_name}/{collection_name}"
 
 
 class LocalFileSystemHandler(FileSystemHandler):
-    """Handles a local filesystem."""
+    """Reads files from the local file system with PyArrow.
+
+    Args:
+        path: The path to the directory with the files.
+
+    Raises:
+        ModuleNotFoundError: When PyArrow isn't installed.
+    """
 
     def __init__(self, path: str) -> None:
-        """Initializes an fsspec local file system and sets path to data.
-
-        Args:
-            path: path to the local storage location.
-        """
         if fs is None:
             raise ModuleNotFoundError("No module named 'pyarrow'")
 
@@ -293,43 +336,50 @@ class LocalFileSystemHandler(FileSystemHandler):
         self._path = path
 
     def get_path(self, collection_name: str) -> str:
-        """Get file path in the local file system.
+        """Returns the path of a file in the directory.
 
         Args:
-            collection_name: Name of the file to read.
+            collection_name: The file name.
+
+        Returns:
+            The path, `<path>/<collection_name>`.
         """
         return f"{self._path}/{collection_name}"
 
 
 class DataLoader(ABC):
-    """Implements loading of a data type from file system service to TableToGraphImporter."""
+    """Abstract base class for reading table rows from a file system for
+    [`TableToGraphImporter`][gqlalchemy.transformations.importing.loaders.TableToGraphImporter].
+
+    Args:
+        file_extension: The file format and extension to read, for example `parquet`.
+        file_system_handler: The file system to read from.
+    """
 
     def __init__(self, file_extension: str, file_system_handler: FileSystemHandler) -> None:
-        """
-        Args:
-            file_extension: File format to be read.
-            file_system_handler: Object for handling of the file system service.
-        """
         super().__init__()
         self._file_extension = file_extension
         self._file_system_handler = file_system_handler
 
     @abstractmethod
     def load_data(self, collection_name: str, is_cross_table: bool = False) -> None:
-        """Override this method in the derived class. Intended to be used for reading data from data format.
+        """Reads the rows of a table. Subclasses implement it.
 
         Args:
-            collection_name: Name of the file to read.
-            is_cross_table: Indicate whether or not the collection contains associative table (default=False).
+            collection_name: The table name.
+            is_cross_table: Whether the table is an associative table.
 
         Raises:
-            NotImplementedError: The method is not implemented in the extended class.
+            NotImplementedError: When a subclass doesn't override it.
         """
         raise NotImplementedError("Subclasses must override load_data() for use in TableToGraphImporter")
 
 
 class PyArrowFileTypeEnum(Enum):
-    """Enumerates file types supported by PyArrow"""
+    """The file types that PyArrow can read. The lowercase name is used as the file format and extension.
+
+    `Default` isn't a format PyArrow reads; use one of the others.
+    """
 
     Default = 1
     Parquet = 2
@@ -339,12 +389,14 @@ class PyArrowFileTypeEnum(Enum):
 
 
 class PyArrowDataLoader(DataLoader):
-    """Loads data using PyArrow.
+    """Reads table rows with PyArrow datasets.
 
-    PyArrow currently supports "parquet", "ipc"/"arrow"/"feather", "csv",
-    and "orc", see pyarrow.dataset.dataset for up-to-date info.
-    ds.dataset in load_data accepts any fsspec subclass, making this DataLoader
-    compatible with fsspec-compatible filesystems.
+    A table named `<collection_name>` is read from the file `<collection_name>.<extension>`, where the
+    extension is the lowercase name of the file type (`parquet`, `csv`, `orc` or `feather`).
+
+    Args:
+        file_extension_enum: The file type to read.
+        file_system_handler: The file system to read from.
     """
 
     def __init__(
@@ -352,22 +404,25 @@ class PyArrowDataLoader(DataLoader):
         file_extension_enum: PyArrowFileTypeEnum,
         file_system_handler: FileSystemHandler,
     ) -> None:
-        """
-        Args:
-            file_extension_enum: The file format to be read.
-            file_system_handler: Object for handling of the file system service.
-        """
         super().__init__(file_extension=file_extension_enum.name.lower(), file_system_handler=file_system_handler)
 
     def load_data(
         self, collection_name: str, is_cross_table: bool = False, columns: Optional[List[str]] = None
     ) -> None:
-        """Generator for loading data.
+        """Reads the rows of a table, one at a time.
+
+        Prints a message before and after reading.
 
         Args:
-            collection_name: Name of the file to read.
-            is_cross_table: Flag signifying whether it is a cross table.
-            columns: Table columns to read.
+            collection_name: The table name, without the file extension.
+            is_cross_table: Whether the table is an associative table. Only changes the printed message.
+            columns: The columns to read. Defaults to all columns.
+
+        Yields:
+            (dict[str, Any]): The rows, as dictionaries of column values by column name.
+
+        Raises:
+            ModuleNotFoundError: When PyArrow isn't installed.
         """
         source = self._file_system_handler.get_path(f"{collection_name}.{self._file_extension}")
         print("Loading data from " + ("cross " if is_cross_table else "") + f"table {source}...")
@@ -387,7 +442,59 @@ class PyArrowDataLoader(DataLoader):
 
 
 class TableToGraphImporter(Importer):
-    """Implements translation of table data to graph data, and imports it to Memgraph."""
+    """Translates table data to a graph and imports it into Memgraph.
+
+    Each row of a table in `one_to_many_relations` becomes a node, and each row of a table in
+    `many_to_many_relations` (an associative table) becomes a relationship. The relationships for foreign keys
+    in `one_to_many_relations` are created by triggers when the nodes are created, so tables can be imported
+    in any order.
+
+    The data configuration is a dictionary, usually loaded from a YAML file, with these keys:
+
+    - `one_to_many_relations` (required): for each table, a list of foreign keys to turn into relationships,
+      with the fields of [`OneToManyMapping`][gqlalchemy.transformations.importing.loaders.OneToManyMapping].
+      List every table whose rows should become nodes, with `[]` if it has no foreign keys.
+    - `many_to_many_relations`: for each associative table, the fields of
+      [`ManyToManyMapping`][gqlalchemy.transformations.importing.loaders.ManyToManyMapping].
+    - `indices`: for each table, the columns to create label-property indexes on.
+    - `name_mappings`: for each table, the fields of
+      [`NameMappings`][gqlalchemy.transformations.importing.loaders.NameMappings] (the node label and
+      property names to use). Give every table an entry, even an empty one, because a missing table raises a
+      `KeyError` during the import.
+
+    Args:
+        data_loader: The loader that reads the table rows.
+        data_configuration: The data configuration described above.
+        memgraph: The Memgraph connection to import into. Defaults to `Memgraph()`.
+
+    Examples:
+        Import `individual.csv` and `address.csv` from a local directory, with a `LIVES_IN` relationship for
+        the `add_id` foreign key:
+
+        ```python
+        from gqlalchemy.transformations.importing.loaders import CSVLocalFileSystemImporter
+
+        data_configuration = {
+            "indices": {"address": ["add_id"], "individual": ["ind_id"]},
+            "name_mappings": {"individual": {"label": "INDIVIDUAL"}, "address": {"label": "ADDRESS"}},
+            "one_to_many_relations": {
+                "address": [],
+                "individual": [
+                    {
+                        "foreign_key": {
+                            "column_name": "add_id",
+                            "reference_table": "address",
+                            "reference_key": "add_id",
+                        },
+                        "label": "LIVES_IN",
+                    }
+                ],
+            },
+        }
+        importer = CSVLocalFileSystemImporter(path="/home/user/table_data", data_configuration=data_configuration)
+        importer.translate(drop_database_on_start=True)
+        ```
+    """
 
     _DIRECTION = {
         True: (NODE_A, NODE_B),
@@ -442,22 +549,18 @@ class TableToGraphImporter(Importer):
         data_configuration: Dict[str, Any],
         memgraph: Optional[Memgraph] = None,
     ) -> None:
-        """
-        Args:
-            data_loader: Object for loading data.
-            data_configuration: Configuration for the translations.
-            memgraph: Connection to Memgraph (Optional).
-        """
         self._data_loader: DataLoader = data_loader
         self._memgraph: Memgraph = memgraph if memgraph is not None else Memgraph()
 
         self.__load_configuration(data_configuration=data_configuration)
 
     def translate(self, drop_database_on_start: bool = True) -> None:
-        """Performs the translations.
+        """Imports the tables into Memgraph.
+
+        Creates the indexes and triggers, then the nodes, and then the relationships from associative tables.
 
         Args:
-            drop_database_on_start: Indicate whether or not the database should be dropped prior to the start of the translations.
+            drop_database_on_start: Whether to delete all data, indexes and triggers in Memgraph first.
         """
         if drop_database_on_start:
             self._memgraph.drop_database()
@@ -695,7 +798,18 @@ class TableToGraphImporter(Importer):
 
 
 class PyArrowImporter(TableToGraphImporter):
-    """TableToGraphImporter wrapper for use with PyArrow for reading data."""
+    """Imports table data read with PyArrow into Memgraph.
+
+    Args:
+        file_system_handler: The file system to read from.
+        file_extension_enum: The file type to read.
+        data_configuration: The data configuration; see
+            [`TableToGraphImporter`][gqlalchemy.transformations.importing.loaders.TableToGraphImporter].
+        memgraph: The Memgraph connection to import into. Defaults to `Memgraph()`.
+
+    Raises:
+        ValueError: When the file type is ORC on Windows, where PyArrow doesn't support it.
+    """
 
     def __init__(
         self,
@@ -704,16 +818,6 @@ class PyArrowImporter(TableToGraphImporter):
         data_configuration: Dict[str, Any],
         memgraph: Optional[Memgraph] = None,
     ) -> None:
-        """
-        Args:
-            file_system_handler: File system to read from.
-            file_extension_enum: File format to be read.
-            data_configuration: Configuration for the translations.
-            memgraph: Connection to Memgraph (Optional).
-
-        Raises:
-            ValueError: PyArrow doesn't support ORC on Windows.
-        """
         if file_extension_enum == PyArrowFileTypeEnum.ORC and platform.system() == "Windows":
             raise ValueError("ORC filetype is currently not supported by PyArrow on Windows")
 
@@ -727,7 +831,20 @@ class PyArrowImporter(TableToGraphImporter):
 
 
 class PyArrowS3Importer(PyArrowImporter):
-    """PyArrowImporter wrapper for use with the Amazon S3 File System."""
+    """Imports table data from Amazon S3 into Memgraph, read with PyArrow.
+
+    Args:
+        bucket_name: The name of the S3 bucket to read from.
+        file_extension_enum: The file type to read.
+        data_configuration: The data configuration; see
+            [`TableToGraphImporter`][gqlalchemy.transformations.importing.loaders.TableToGraphImporter].
+        memgraph: The Memgraph connection to import into. Defaults to `Memgraph()`.
+        **kwargs (Any): Passed to `pyarrow.fs.S3FileSystem`; see
+            [`S3FileSystemHandler`][gqlalchemy.transformations.importing.loaders.S3FileSystemHandler].
+
+    Raises:
+        ValueError: When the file type is ORC on Windows, where PyArrow doesn't support it.
+    """
 
     def __init__(
         self,
@@ -737,14 +854,6 @@ class PyArrowS3Importer(PyArrowImporter):
         memgraph: Optional[Memgraph] = None,
         **kwargs,
     ) -> None:
-        """
-        Args:
-            bucket_name: Name of the bucket in S3 to read from.
-            file_extension_enum: File format to be read.
-            data_configuration: Configuration for the translations.
-            memgraph: Connection to Memgraph (Optional).
-            **kwargs: Specified for S3FileSystem.
-        """
         super().__init__(
             file_system_handler=S3FileSystemHandler(bucket_name=bucket_name, **kwargs),
             file_extension_enum=file_extension_enum,
@@ -754,7 +863,20 @@ class PyArrowS3Importer(PyArrowImporter):
 
 
 class PyArrowAzureBlobImporter(PyArrowImporter):
-    """PyArrowImporter wrapper for use with the Azure Blob File System."""
+    """Imports table data from Azure Blob Storage into Memgraph, read with PyArrow.
+
+    Args:
+        container_name: The name of the Blob container to read from.
+        file_extension_enum: The file type to read.
+        data_configuration: The data configuration; see
+            [`TableToGraphImporter`][gqlalchemy.transformations.importing.loaders.TableToGraphImporter].
+        memgraph: The Memgraph connection to import into. Defaults to `Memgraph()`.
+        **kwargs (Any): Passed to `adlfs.AzureBlobFileSystem`; see
+            [`AzureBlobFileSystemHandler`][gqlalchemy.transformations.importing.loaders.AzureBlobFileSystemHandler].
+
+    Raises:
+        ValueError: When the file type is ORC on Windows, where PyArrow doesn't support it.
+    """
 
     def __init__(
         self,
@@ -764,14 +886,6 @@ class PyArrowAzureBlobImporter(PyArrowImporter):
         memgraph: Optional[Memgraph] = None,
         **kwargs,
     ) -> None:
-        """
-        Args:
-            container_name: Name of the container in Azure Blob to read from.
-            file_extension_enum: File format to be read.
-            data_configuration: Configuration for the translations.
-            memgraph: Connection to Memgraph (Optional).
-            **kwargs: Specified for AzureBlobFileSystem.
-        """
         super().__init__(
             file_system_handler=AzureBlobFileSystemHandler(container_name=container_name, **kwargs),
             file_extension_enum=file_extension_enum,
@@ -781,7 +895,18 @@ class PyArrowAzureBlobImporter(PyArrowImporter):
 
 
 class PyArrowLocalFileSystemImporter(PyArrowImporter):
-    """PyArrowImporter wrapper for use with the Local File System."""
+    """Imports table data from the local file system into Memgraph, read with PyArrow.
+
+    Args:
+        path: The path to the directory with the files.
+        file_extension_enum: The file type to read.
+        data_configuration: The data configuration; see
+            [`TableToGraphImporter`][gqlalchemy.transformations.importing.loaders.TableToGraphImporter].
+        memgraph: The Memgraph connection to import into. Defaults to `Memgraph()`.
+
+    Raises:
+        ValueError: When the file type is ORC on Windows, where PyArrow doesn't support it.
+    """
 
     def __init__(
         self,
@@ -790,13 +915,6 @@ class PyArrowLocalFileSystemImporter(PyArrowImporter):
         data_configuration: Dict[str, Any],
         memgraph: Optional[Memgraph] = None,
     ) -> None:
-        """
-        Args:
-            path: Full path to the directory to read from.
-            file_extension_enum: File format to be read.
-            data_configuration: Configuration for the translations.
-            memgraph: Connection to Memgraph (Optional).
-        """
         super().__init__(
             file_system_handler=LocalFileSystemHandler(path=path),
             file_extension_enum=file_extension_enum,
@@ -806,18 +924,20 @@ class PyArrowLocalFileSystemImporter(PyArrowImporter):
 
 
 class ParquetS3FileSystemImporter(PyArrowS3Importer):
-    """PyArrowS3Importer wrapper for use with the S3 file system and the parquet file type."""
+    """Imports Parquet files (`<table>.parquet`) from Amazon S3 into Memgraph.
+
+    Args:
+        bucket_name: The name of the S3 bucket to read from.
+        data_configuration: The data configuration; see
+            [`TableToGraphImporter`][gqlalchemy.transformations.importing.loaders.TableToGraphImporter].
+        memgraph: The Memgraph connection to import into. Defaults to `Memgraph()`.
+        **kwargs (Any): Passed to `pyarrow.fs.S3FileSystem`; see
+            [`S3FileSystemHandler`][gqlalchemy.transformations.importing.loaders.S3FileSystemHandler].
+    """
 
     def __init__(
         self, bucket_name: str, data_configuration: Dict[str, Any], memgraph: Optional[Memgraph] = None, **kwargs
     ) -> None:
-        """
-        Args:
-            bucket_name: Name of the bucket in S3 to read from.
-            data_configuration: Configuration for the translations.
-            memgraph: Connection to Memgraph (Optional).
-            **kwargs: Specified for S3FileSystem.
-        """
         super().__init__(
             bucket_name=bucket_name,
             file_extension_enum=PyArrowFileTypeEnum.Parquet,
@@ -828,18 +948,20 @@ class ParquetS3FileSystemImporter(PyArrowS3Importer):
 
 
 class CSVS3FileSystemImporter(PyArrowS3Importer):
-    """PyArrowS3Importer wrapper for use with the S3 file system and the CSV file type."""
+    """Imports CSV files (`<table>.csv`) from Amazon S3 into Memgraph.
+
+    Args:
+        bucket_name: The name of the S3 bucket to read from.
+        data_configuration: The data configuration; see
+            [`TableToGraphImporter`][gqlalchemy.transformations.importing.loaders.TableToGraphImporter].
+        memgraph: The Memgraph connection to import into. Defaults to `Memgraph()`.
+        **kwargs (Any): Passed to `pyarrow.fs.S3FileSystem`; see
+            [`S3FileSystemHandler`][gqlalchemy.transformations.importing.loaders.S3FileSystemHandler].
+    """
 
     def __init__(
         self, bucket_name: str, data_configuration: Dict[str, Any], memgraph: Optional[Memgraph] = None, **kwargs
     ) -> None:
-        """
-        Args:
-            bucket_name: Name of the bucket in S3 to read from.
-            data_configuration: Configuration for the translations.
-            memgraph: Connection to Memgraph (Optional).
-            **kwargs: Specified for S3FileSystem.
-        """
         super().__init__(
             bucket_name=bucket_name,
             file_extension_enum=PyArrowFileTypeEnum.CSV,
@@ -850,18 +972,23 @@ class CSVS3FileSystemImporter(PyArrowS3Importer):
 
 
 class ORCS3FileSystemImporter(PyArrowS3Importer):
-    """PyArrowS3Importer wrapper for use with the S3 file system and the ORC file type."""
+    """Imports ORC files (`<table>.orc`) from Amazon S3 into Memgraph.
+
+    Args:
+        bucket_name: The name of the S3 bucket to read from.
+        data_configuration: The data configuration; see
+            [`TableToGraphImporter`][gqlalchemy.transformations.importing.loaders.TableToGraphImporter].
+        memgraph: The Memgraph connection to import into. Defaults to `Memgraph()`.
+        **kwargs (Any): Passed to `pyarrow.fs.S3FileSystem`; see
+            [`S3FileSystemHandler`][gqlalchemy.transformations.importing.loaders.S3FileSystemHandler].
+
+    Raises:
+        ValueError: On Windows, where PyArrow doesn't support ORC.
+    """
 
     def __init__(
         self, bucket_name: str, data_configuration: Dict[str, Any], memgraph: Optional[Memgraph] = None, **kwargs
     ) -> None:
-        """
-        Args:
-            bucket_name: Name of the bucket in S3 to read from.
-            data_configuration: Configuration for the translations.
-            memgraph: Connection to Memgraph (Optional).
-            **kwargs: Specified for S3FileSystem.
-        """
         super().__init__(
             bucket_name=bucket_name,
             file_extension_enum=PyArrowFileTypeEnum.ORC,
@@ -872,18 +999,20 @@ class ORCS3FileSystemImporter(PyArrowS3Importer):
 
 
 class FeatherS3FileSystemImporter(PyArrowS3Importer):
-    """PyArrowS3Importer wrapper for use with the S3 file system and the feather file type."""
+    """Imports Feather files (`<table>.feather`) from Amazon S3 into Memgraph.
+
+    Args:
+        bucket_name: The name of the S3 bucket to read from.
+        data_configuration: The data configuration; see
+            [`TableToGraphImporter`][gqlalchemy.transformations.importing.loaders.TableToGraphImporter].
+        memgraph: The Memgraph connection to import into. Defaults to `Memgraph()`.
+        **kwargs (Any): Passed to `pyarrow.fs.S3FileSystem`; see
+            [`S3FileSystemHandler`][gqlalchemy.transformations.importing.loaders.S3FileSystemHandler].
+    """
 
     def __init__(
         self, bucket_name: str, data_configuration: Dict[str, Any], memgraph: Optional[Memgraph] = None, **kwargs
     ) -> None:
-        """
-        Args:
-            bucket_name: Name of the bucket in S3 to read from.
-            data_configuration: Configuration for the translations.
-            memgraph: Connection to Memgraph (Optional).
-            **kwargs: Specified for S3FileSystem.
-        """
         super().__init__(
             bucket_name=bucket_name,
             file_extension_enum=PyArrowFileTypeEnum.Feather,
@@ -894,18 +1023,20 @@ class FeatherS3FileSystemImporter(PyArrowS3Importer):
 
 
 class ParquetAzureBlobFileSystemImporter(PyArrowAzureBlobImporter):
-    """PyArrowAzureBlobImporter wrapper for use with the Azure Blob file system and the parquet file type."""
+    """Imports Parquet files (`<table>.parquet`) from Azure Blob Storage into Memgraph.
+
+    Args:
+        container_name: The name of the Blob container to read from.
+        data_configuration: The data configuration; see
+            [`TableToGraphImporter`][gqlalchemy.transformations.importing.loaders.TableToGraphImporter].
+        memgraph: The Memgraph connection to import into. Defaults to `Memgraph()`.
+        **kwargs (Any): Passed to `adlfs.AzureBlobFileSystem`; see
+            [`AzureBlobFileSystemHandler`][gqlalchemy.transformations.importing.loaders.AzureBlobFileSystemHandler].
+    """
 
     def __init__(
         self, container_name: str, data_configuration: Dict[str, Any], memgraph: Optional[Memgraph] = None, **kwargs
     ) -> None:
-        """
-        Args:
-            container_name: Name of the container in Azure Blob storage to read from.
-            data_configuration: Configuration for the translations.
-            memgraph: Connection to Memgraph (Optional).
-            **kwargs: Specified for AzureBlobFileSystem.
-        """
         super().__init__(
             container_name=container_name,
             file_extension_enum=PyArrowFileTypeEnum.Parquet,
@@ -916,18 +1047,20 @@ class ParquetAzureBlobFileSystemImporter(PyArrowAzureBlobImporter):
 
 
 class CSVAzureBlobFileSystemImporter(PyArrowAzureBlobImporter):
-    """PyArrowAzureBlobImporter wrapper for use with the Azure Blob file system and the CSV file type."""
+    """Imports CSV files (`<table>.csv`) from Azure Blob Storage into Memgraph.
+
+    Args:
+        container_name: The name of the Blob container to read from.
+        data_configuration: The data configuration; see
+            [`TableToGraphImporter`][gqlalchemy.transformations.importing.loaders.TableToGraphImporter].
+        memgraph: The Memgraph connection to import into. Defaults to `Memgraph()`.
+        **kwargs (Any): Passed to `adlfs.AzureBlobFileSystem`; see
+            [`AzureBlobFileSystemHandler`][gqlalchemy.transformations.importing.loaders.AzureBlobFileSystemHandler].
+    """
 
     def __init__(
         self, container_name: str, data_configuration: Dict[str, Any], memgraph: Optional[Memgraph] = None, **kwargs
     ) -> None:
-        """
-        Args:
-            container_name: Name of the container in Azure Blob storage to read from.
-            data_configuration: Configuration for the translations.
-            memgraph: Connection to Memgraph (Optional).
-            **kwargs: Specified for AzureBlobFileSystem.
-        """
         super().__init__(
             container_name=container_name,
             file_extension_enum=PyArrowFileTypeEnum.CSV,
@@ -938,18 +1071,23 @@ class CSVAzureBlobFileSystemImporter(PyArrowAzureBlobImporter):
 
 
 class ORCAzureBlobFileSystemImporter(PyArrowAzureBlobImporter):
-    """PyArrowAzureBlobImporter wrapper for use with the Azure Blob file system and the CSV file type."""
+    """Imports ORC files (`<table>.orc`) from Azure Blob Storage into Memgraph.
+
+    Args:
+        container_name (str): The name of the Blob container to read from.
+        data_configuration: The data configuration; see
+            [`TableToGraphImporter`][gqlalchemy.transformations.importing.loaders.TableToGraphImporter].
+        memgraph: The Memgraph connection to import into. Defaults to `Memgraph()`.
+        **kwargs (Any): Passed to `adlfs.AzureBlobFileSystem`; see
+            [`AzureBlobFileSystemHandler`][gqlalchemy.transformations.importing.loaders.AzureBlobFileSystemHandler].
+
+    Raises:
+        ValueError: On Windows, where PyArrow doesn't support ORC.
+    """
 
     def __init__(
         self, container_name, data_configuration: Dict[str, Any], memgraph: Optional[Memgraph] = None, **kwargs
     ) -> None:
-        """
-        Args:
-            container_name: Name of the container in Blob storage to read from.
-            data_configuration: Configuration for the translations.
-            memgraph: Connection to Memgraph (Optional).
-            **kwargs: Specified for AzureBlobFileSystem.
-        """
         super().__init__(
             container_name=container_name,
             file_extension_enum=PyArrowFileTypeEnum.ORC,
@@ -960,18 +1098,20 @@ class ORCAzureBlobFileSystemImporter(PyArrowAzureBlobImporter):
 
 
 class FeatherAzureBlobFileSystemImporter(PyArrowAzureBlobImporter):
-    """PyArrowAzureBlobImporter wrapper for use with the Azure Blob file system and the Feather file type."""
+    """Imports Feather files (`<table>.feather`) from Azure Blob Storage into Memgraph.
+
+    Args:
+        container_name (str): The name of the Blob container to read from.
+        data_configuration: The data configuration; see
+            [`TableToGraphImporter`][gqlalchemy.transformations.importing.loaders.TableToGraphImporter].
+        memgraph: The Memgraph connection to import into. Defaults to `Memgraph()`.
+        **kwargs (Any): Passed to `adlfs.AzureBlobFileSystem`; see
+            [`AzureBlobFileSystemHandler`][gqlalchemy.transformations.importing.loaders.AzureBlobFileSystemHandler].
+    """
 
     def __init__(
         self, container_name, data_configuration: Dict[str, Any], memgraph: Optional[Memgraph] = None, **kwargs
     ) -> None:
-        """
-        Args:
-            container_name: Name of the container in Blob storage to read from.
-            data_configuration: Configuration for the translations.
-            memgraph: Connection to Memgraph (Optional).
-            **kwargs: Specified for AzureBlobFileSystem.
-        """
         super().__init__(
             container_name=container_name,
             file_extension_enum=PyArrowFileTypeEnum.Feather,
@@ -982,16 +1122,16 @@ class FeatherAzureBlobFileSystemImporter(PyArrowAzureBlobImporter):
 
 
 class ParquetLocalFileSystemImporter(PyArrowLocalFileSystemImporter):
-    """PyArrowLocalFileSystemImporter wrapper for use with the local file system and the parquet file type."""
+    """Imports Parquet files (`<table>.parquet`) from the local file system into Memgraph.
+
+    Args:
+        path: The path to the directory with the files.
+        data_configuration: The data configuration; see
+            [`TableToGraphImporter`][gqlalchemy.transformations.importing.loaders.TableToGraphImporter].
+        memgraph: The Memgraph connection to import into. Defaults to `Memgraph()`.
+    """
 
     def __init__(self, path: str, data_configuration: Dict[str, Any], memgraph: Optional[Memgraph] = None) -> None:
-        """
-        Args:
-            path: Full path to directory.
-            data_configuration: Configuration for the translations.
-            memgraph: Connection to Memgraph (Optional).
-            **kwargs: Specified for LocalFileSystem.
-        """
         super().__init__(
             path=path,
             file_extension_enum=PyArrowFileTypeEnum.Parquet,
@@ -1001,16 +1141,16 @@ class ParquetLocalFileSystemImporter(PyArrowLocalFileSystemImporter):
 
 
 class CSVLocalFileSystemImporter(PyArrowLocalFileSystemImporter):
-    """PyArrowLocalFileSystemImporter wrapper for use with the local file system and the CSV file type."""
+    """Imports CSV files (`<table>.csv`) from the local file system into Memgraph.
+
+    Args:
+        path: The path to the directory with the files.
+        data_configuration: The data configuration; see
+            [`TableToGraphImporter`][gqlalchemy.transformations.importing.loaders.TableToGraphImporter].
+        memgraph: The Memgraph connection to import into. Defaults to `Memgraph()`.
+    """
 
     def __init__(self, path: str, data_configuration: Dict[str, Any], memgraph: Optional[Memgraph] = None) -> None:
-        """
-        Args:
-            path: Full path to directory.
-            data_configuration: Configuration for the translations.
-            memgraph: Connection to Memgraph (Optional).
-            **kwargs: Specified for LocalFileSystem.
-        """
         super().__init__(
             path=path,
             file_extension_enum=PyArrowFileTypeEnum.CSV,
@@ -1020,16 +1160,19 @@ class CSVLocalFileSystemImporter(PyArrowLocalFileSystemImporter):
 
 
 class ORCLocalFileSystemImporter(PyArrowLocalFileSystemImporter):
-    """PyArrowLocalFileSystemImporter wrapper for use with the local file system and the ORC file type."""
+    """Imports ORC files (`<table>.orc`) from the local file system into Memgraph.
+
+    Args:
+        path: The path to the directory with the files.
+        data_configuration: The data configuration; see
+            [`TableToGraphImporter`][gqlalchemy.transformations.importing.loaders.TableToGraphImporter].
+        memgraph: The Memgraph connection to import into. Defaults to `Memgraph()`.
+
+    Raises:
+        ValueError: On Windows, where PyArrow doesn't support ORC.
+    """
 
     def __init__(self, path: str, data_configuration: Dict[str, Any], memgraph: Optional[Memgraph] = None) -> None:
-        """
-        Args:
-            path: Full path to directory.
-            data_configuration: Configuration for the translations.
-            memgraph: Connection to Memgraph (Optional).
-            **kwargs: Specified for LocalFileSystem.
-        """
         super().__init__(
             path=path,
             file_extension_enum=PyArrowFileTypeEnum.ORC,
@@ -1039,16 +1182,16 @@ class ORCLocalFileSystemImporter(PyArrowLocalFileSystemImporter):
 
 
 class FeatherLocalFileSystemImporter(PyArrowLocalFileSystemImporter):
-    """PyArrowLocalFileSystemImporter wrapper for use with the local file system and the Feather/IPC/Arrow file type."""
+    """Imports Feather files (`<table>.feather`) from the local file system into Memgraph.
+
+    Args:
+        path: The path to the directory with the files.
+        data_configuration: The data configuration; see
+            [`TableToGraphImporter`][gqlalchemy.transformations.importing.loaders.TableToGraphImporter].
+        memgraph: The Memgraph connection to import into. Defaults to `Memgraph()`.
+    """
 
     def __init__(self, path: str, data_configuration: Dict[str, Any], memgraph: Optional[Memgraph] = None) -> None:
-        """
-        Args:
-            path: Full path to directory.
-            data_configuration: Configuration for the translations.
-            memgraph: Connection to Memgraph (Optional).
-            **kwargs: Specified for LocalFileSystem.
-        """
         super().__init__(
             path=path,
             file_extension_enum=PyArrowFileTypeEnum.Feather,

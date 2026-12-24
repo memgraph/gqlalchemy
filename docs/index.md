@@ -10,8 +10,8 @@ An Object Graph Mapper or OGM provides a developer-friendly workflow for writing
 
 ### 1. Install GQLAlchemy
 
-Either install GQLAlchemy through [pip](installation.md#pip) or [build it from
-source](installation.md#source). If you are using [Conda](https://docs.conda.io/en/latest/) for Python environment management, you can install GQLAlchemy through [pip](installation.md#pip).
+Either install GQLAlchemy through [pip](installation.md#install-with-pip) or [build it from
+source](installation.md#build-from-source). If you are using [Conda](https://docs.conda.io/en/latest/) for Python environment management, you can install GQLAlchemy through [pip](installation.md#install-with-pip).
 
 !!! note
     GQLAlchemy supports modern Python versions (including Python `3.14`), with CI
@@ -89,6 +89,6 @@ Node 1: Hello, World!
 
 With the help of the [How-to guides](how-to-guides/overview.md) you can learn how to use GQLAlchemy's features, such as object graph mapper and query builder. 
 
-### 3. Check the reference guide
+### 4. Check the reference guide
 
-Don't forget to check the [Reference guide](reference/gqlalchemy/overview.md) if you want to find out which methods GQLAlchemy has and how to use it. If the reference guide is not clear enough, head over to the [GQLAlchemy repository](https://github.com/memgraph/gqlalchemy) and inspect the source code. While you're there, feel free to give us a star or contribute to this open-source Python library.
+Don't forget to check the [Reference guide](reference/gqlalchemy/index.md), generated from the docstrings in the code, if you want to find out which classes and methods GQLAlchemy has and how to use them. If the reference guide is not clear enough, head over to the [GQLAlchemy repository](https://github.com/memgraph/gqlalchemy) and inspect the source code. While you're there, feel free to give us a star or contribute to this open-source Python library.

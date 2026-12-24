@@ -12,6 +12,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+"""Query module procedures loaded in Memgraph and the parsing of their signatures."""
+
 from typing import Dict, Tuple, List
 
 QM_KEY_NAME = "name"
@@ -35,7 +37,24 @@ QUOTATION_MARK = '"'
 
 
 class QueryModule:
-    """Class representing a single MAGE query module."""
+    """A query module procedure loaded in Memgraph, as listed by `CALL mg.procedures()`.
+
+    [`Memgraph.get_procedures()`][gqlalchemy.vendors.memgraph.Memgraph.get_procedures] returns these objects.
+    The constructor takes the columns of a `mg.procedures()` result row as keyword arguments.
+
+    Args:
+        **kwargs (Any): The procedure's `name`, `signature`, `is_write`, `is_editable` and `path`.
+
+    Attributes:
+        name: The full name of the procedure, `module.procedure`.
+        is_editable: Whether the module file can be edited.
+        is_write: Whether the procedure writes to the database.
+        path: The path to the module file.
+        signature: The procedure's signature.
+        arguments: The procedure's arguments, parsed from the signature with
+            [`parse_query_module_signature`][gqlalchemy.graph_algorithms.query_modules.parse_query_module_signature].
+        returns: The procedure's results, parsed from the signature.
+    """
 
     def __init__(self, **kwargs) -> None:
         arguments, returns = parse_query_module_signature(kwargs[QM_FIELD_SIGNATURE])
@@ -52,13 +71,13 @@ class QueryModule:
         return self.name
 
     def set_argument_values(self, **kwargs) -> None:
-        """Set values for QueryModule arguments so the module can be called.
+        """Sets the values of the procedure's arguments, so it can be called.
 
-        Kwargs:
-            Named arguments in self.arguments.
+        Args:
+            **kwargs (Any): Argument values by argument name. The values are stored as strings.
 
         Raises:
-            KeyError: Passed an argument not in the self.arguments list.
+            KeyError: When an argument isn't in `arguments`.
         """
         for argument_name in kwargs:
             has_arg = False
@@ -71,12 +90,15 @@ class QueryModule:
                 raise KeyError(f"{argument_name} is not an argument in this query module.")
 
     def get_arguments_for_call(self) -> str:
-        """return inputs in form "value1, value2, ..." for QueryBuilder call()
-        method.
+        """Returns the argument values as `value1, value2, ...` for the query builder's `call()` method.
+
+        An argument without a set value gets its default value. `STRING` values are put in double quotes.
+
+        Returns:
+            The comma-separated argument values.
 
         Raises:
-            KeyError: Cannot get all values of arguments because one or more is
-            not set.
+            KeyError: When an argument has neither a set value nor a default value.
         """
         arguments_str = ""
 
@@ -99,22 +121,25 @@ class QueryModule:
 
 
 def parse_query_module_signature(signature: str) -> Tuple[List[Dict[str, str]], List[Dict[str, str]]]:
-    """Query Modules signatures received from Memgraph are parsed into a
-    list of dictionaries.
+    """Parses a procedure signature returned by Memgraph into its arguments and results.
 
-    One list is for arguments and another for returns.
-    For instance, if a query module signature is:
-    dummy_module.dummy(lst :: LIST OF STRING, num = 3 :: NUMBER) :: (ret :: STRING)
-    the method should return a list of arguments:
-    [{"name": "lst", "type": "LIST OF STRING"}, {"name": "num", "type": "NUMBER", "default": 3}]
-    and a list of returns:
-    [{"name": "ret", "type": "STRING"}]
-
-    Dictionary consists of fields: "name" - argument name, "type" - data
-    type of argument and "default" where default argument value is given
+    Each argument and result is a dictionary with the keys `name` and `type`, and `default` (as a
+    string) when the argument has a default value.
 
     Args:
-        signature: module signature as returned by Cypher CALL operation
+        signature: The procedure signature, as in the `signature` column of `CALL mg.procedures()`.
+
+    Returns:
+        A list of arguments and a list of results.
+
+    Examples:
+        ```python
+        parse_query_module_signature(
+            "dummy_module.dummy(lst :: LIST OF STRING, num = 3 :: NUMBER) :: (ret :: STRING)"
+        )
+        # ([{"type": "LIST OF STRING", "name": "lst"}, {"type": "NUMBER", "name": "num", "default": "3"}],
+        #  [{"type": "STRING", "name": "ret"}])
+        ```
     """
     end_arguments_parenthesis = signature.index(RIGHT_PARENTHESIS)
     arguments_field = signature[signature.index(LEFT_PARENTHESIS) + 1 : end_arguments_parenthesis]
@@ -141,10 +166,17 @@ def parse_query_module_signature(signature: str) -> Tuple[List[Dict[str, str]], 
 def parse_field(
     vars_field: str, name_type_delimiter: str = NAME_TYPE_DELIMITER, default_value_delimiter: str = EQUALS_DELIMITER
 ) -> List[Dict[str, str]]:
-    """Parse a field of arguments or returns from Query Module signature.
+    """Parses the arguments or results part of a procedure signature.
 
     Args:
-        vars_field: signature field inside parenthesis
+        vars_field: The part of the signature inside the parentheses, for example
+            `lst :: LIST OF STRING, num = 3 :: NUMBER`.
+        name_type_delimiter: The delimiter between a name and its type.
+        default_value_delimiter: The delimiter between a name and its default value.
+
+    Returns:
+        A list with a dictionary for each argument or result, with the keys `name`, `type` and, if there is
+            a default value, `default`.
     """
     if len(vars_field) == 0:
         return []

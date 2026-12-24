@@ -19,6 +19,7 @@ if __name__ == "__main__":
 
             f.write(f"def {query_module.name.replace('.', '_')}(self{arguments_upper_str}) -> DeclarativeBase:\n")
 
+            f.write(f'\t"""Calls the `{query_module.name}` procedure."""\n')
             f.write(f'\treturn self.call("{query_module.name}"{arguments_lower_str})\n\n')
 
 

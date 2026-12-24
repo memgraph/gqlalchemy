@@ -1,18 +1,10 @@
-!!! info
-    The features below aren’t included in the default GQLAlchemy installation. To use them, make sure to [install GQLAlchemy](../../installation.md) with the `docker` extra.
-
 # How to manage Memgraph Docker instances in Python
 
 Through this guide, you will learn how to start, stop, connect to and monitor
 Memgraph instances with GQLAlchemy.
 
 !!! info
-    You can also use this feature with Neo4j:
-
-    ```python
-    db = Neo4j(host="localhost", port="7687", username="neo4j", password="test")
-    ```
-
+    The features below aren’t included in the default GQLAlchemy installation. To use them, make sure to [install GQLAlchemy](../../installation.md) with the `docker` extra.
 
 First, perform all the necessary imports:
 
@@ -24,6 +16,8 @@ from gqlalchemy.instance_runner import (
 ```
 
 ## Start the Memgraph instance
+
+See [`MemgraphInstanceDocker`][gqlalchemy.instance_runner.MemgraphInstanceDocker] in the reference for all arguments.
 
 The following code will create a Memgraph instance, start it and return a
 connection object:
@@ -50,12 +44,13 @@ We used the default values for the arguments:
 After we have created the connection, we can start querying the database:
 
 ```python
-memgraph.execute_and_fetch("RETURN 'Memgraph is running' AS result"))[0]["result"]
+result = next(memgraph.execute_and_fetch("RETURN 'Memgraph is running' AS result"))
+print(result["result"])
 ```
 
 ## Pass configuration flags
 
-You can pass [configuration flags](htps://memgraph.com/docs/configuration/configuration-settings)
+You can pass [configuration flags](https://memgraph.com/docs/configuration/configuration-settings)
 using a dictionary:
 
 ```python

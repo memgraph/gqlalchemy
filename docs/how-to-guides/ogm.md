@@ -4,7 +4,7 @@
     You can also use this feature with Neo4j:
 
     ```python
-    db = Neo4j(host="localhost", port="7687", username="neo4j", password="test")
+    db = Neo4j(host="localhost", port=7687, username="neo4j", password="test")
     ```
 
 Through this guide, you will learn how to use the GQLAlchemy object graph mapper to:
@@ -50,9 +50,7 @@ class Language(Node):
     name: str
 ```
 
-<Neo4jOption/>
-
-`Node` is a Python class which maps to a graph object in Memgraph. `User`, `Streamer` and `Language` are classes which inherit from `Node` and they map to a label in a graph database. Class `User` maps to a single `:User` label with properties `id` and `username`, class `Streamer` maps to multiple labels `:Streamer:User` with properties `id`, `username` and `followers`, and class Language maps to a single `:Language` label with `name` property.
+[`Node`][gqlalchemy.models.Node] is a Python class which maps to a graph object in Memgraph. `User`, `Streamer` and `Language` are classes which inherit from `Node` and they map to a label in a graph database. Class `User` maps to a single `:User` label with properties `id` and `username`, class `Streamer` maps to multiple labels `:Streamer:User` with properties `id`, `username` and `followers`, and class Language maps to a single `:Language` label with `name` property.
 
 In a similar way, you can **create relationship classes**:
 
@@ -103,8 +101,6 @@ class Language(Node):
 ```
 
 The above classes map to `User` and `Language` nodes in the database. `User` nodes have properties `id` and `username` and `Language` nodes have property `name`. 
-
-<Neo4jOption/>
 
 To **create and save node objects** use the following code:
 
@@ -165,7 +161,7 @@ db.save_relationship(
 )
 
 db.save_relationship(
-    Speaks(_start_node_id=user._id, _end_node_id=language._id, since="2023-02-14")
+    Speaks(_start_node_id=john._id, _end_node_id=language._id, since="2023-02-14")
 )
 ```
 
@@ -226,7 +222,7 @@ you will get a `ValidationError`. This happens because the schema you defined ex
 class Streamer(User):
     id: str
     username: Optional[str]
-    followers: Optional[str]
+    followers: Optional[int]
 ```
 
 The above class definition is not ideal, since it is not enforcing schema as before. To do that, [add constraints](#create-constraints).
@@ -266,7 +262,7 @@ Speaks(
 ).save(db)
 ```
 
-In the above example, the relationship will be created even if it existed before. To avoid that, check [merging nodes and relationships section](#merging-nodes-and-relationships).
+In the above example, the relationship will be created even if it existed before. To avoid that, check [merging nodes and relationships section](#merge-nodes-and-relationships).
 
 To **load a relationship** from the database based on its start and end node, first mark its property as optional:
 
@@ -281,9 +277,9 @@ To load the relationship, run the following:
 
 ```python
 loaded_speaks = Speaks(
-        _start_node_id=streamer._id,
-        _end_node_id=language._id
-    ).load(db)
+    _start_node_id=loaded_streamer._id,
+    _end_node_id=loaded_language._id,
+).load(db)
 ```
 
 It's easy to get its `since` property:
@@ -327,7 +323,7 @@ To create indexes you need to do one additional import:
 from gqlalchemy import Field
 ```
 
-The `Field` class originates from `pydantic`, a Python library data validation and settings management. Here is the example of how `Field` class helps in creating label and label-property indexes:
+GQLAlchemy's `Field` wraps the `Field` function of [Pydantic](https://docs.pydantic.dev/), the data validation library the OGM is built on, and adds database options such as `index`, `unique`, `exists` and `db`. Here is the example of how `Field` class helps in creating label and label-property indexes:
 
 ```python
 class User(Node):
@@ -371,13 +367,13 @@ edge_type_property_index = MemgraphIndex("REL", "name", index_type="EDGE_INDEX_T
 global_edge_index = MemgraphIndex(None, "name", index_type="EDGE_GLOBAL_INDEX_TYPE")
 point_index = MemgraphIndex("Person", "year", index_type="POINT_INDEX_TYPE")
 
-memgraph.create_index(label_index)
-memgraph.create_index(label_prop_index)
-memgraph.create_index(label_composite_index)
-memgraph.create_index(edge_type_index)
-memgraph.create_index(edge_type_property_index)
-memgraph.create_index(global_edge_index)
-memgraph.create_index(point_index)
+db.create_index(label_index)
+db.create_index(label_prop_index)
+db.create_index(label_composite_index)
+db.create_index(edge_type_index)
+db.create_index(edge_type_property_index)
+db.create_index(global_edge_index)
+db.create_index(point_index)
 ```
 
 The `get_indexes()`, `drop_index()`, `ensure_indexes()` and `drop_indexes()` methods will work for all index types. 
@@ -409,7 +405,7 @@ Existence constraint enforces that each vertex that has a specific label also mu
 class Streamer(User):
     id: str
     username: Optional[str] = Field(exists=True, db=db)
-    followers: Optional[str]
+    followers: Optional[int]
 ```
 
 The above is the same as running the Cypher query:
@@ -443,7 +439,7 @@ class User(Node):
 class Streamer(User):
     id: str
     username: Optional[str] = Field(exists=True, db=db)
-    followers: Optional[str]
+    followers: Optional[int]
 
 class Language(Node, index=True, db=db):
     name: str = Field(unique=True, db=db)
