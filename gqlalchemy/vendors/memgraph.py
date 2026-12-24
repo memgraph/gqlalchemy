@@ -610,7 +610,7 @@ class Memgraph(DatabaseClient):
         """
         for field, field_definition in _get_model_fields(type(node)).items():
             value = getattr(node, field, None)
-            if value is not None and "on_disk" in _get_field_attrs(field_definition):
+            if value is not None and _get_field_attrs(field_definition).get("on_disk"):
                 if self.on_disk_db is None:
                     raise GQLAlchemyOnDiskPropertyDatabaseNotDefinedError()
                 self.on_disk_db.save_node_property(result._id, field, value)
@@ -656,7 +656,7 @@ class Memgraph(DatabaseClient):
         """Loads all on_disk properties from the on disk database."""
         for field, field_definition in _get_model_fields(type(result)).items():
             value = getattr(result, field, None)
-            if "on_disk" in _get_field_attrs(field_definition):
+            if _get_field_attrs(field_definition).get("on_disk"):
                 if self.on_disk_db is None:
                     raise GQLAlchemyOnDiskPropertyDatabaseNotDefinedError()
                 try:
@@ -708,7 +708,7 @@ class Memgraph(DatabaseClient):
         """
         for field, field_definition in _get_model_fields(type(result)).items():
             value = getattr(result, field, None)
-            if "on_disk" in _get_field_attrs(field_definition):
+            if _get_field_attrs(field_definition).get("on_disk"):
                 if self.on_disk_db is None:
                     raise GQLAlchemyOnDiskPropertyDatabaseNotDefinedError()
                 try:
@@ -758,7 +758,7 @@ class Memgraph(DatabaseClient):
         """
         for field, field_definition in _get_model_fields(type(relationship)).items():
             value = getattr(relationship, field, None)
-            if value is not None and "on_disk" in _get_field_attrs(field_definition):
+            if value is not None and _get_field_attrs(field_definition).get("on_disk"):
                 if self.on_disk_db is None:
                     raise GQLAlchemyOnDiskPropertyDatabaseNotDefinedError()
                 self.on_disk_db.save_relationship_property(result._id, field, value)
