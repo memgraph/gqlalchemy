@@ -26,27 +26,46 @@ so we can get all the needed information to resolve the issue.
 
 ## The codebase and branches
 
-### Branch `main`
-
-The base branch of the project is the **`main`** branch. Whenever the next [milestone](https://github.com/memgraph/gqlalchemy/milestones?state=open) is reached, a new release of GQLAlchemy is created in the [GitHub repository](https://github.com/memgraph/gqlalchemy/releases) and on [PyPI](https://pypi.org/project/GQLAlchemy/). Also, new branch `release/<version>` is created for every major or minor release. 
-
-### Branch `release/<version>`
-
-The **`release/<version>`** branch is where new releases of GQLAlchemy are published to. You can track the progress of each release through [GitHub Milestones](https://github.com/memgraph/gqlalchemy/milestones?state=open). When the release is finished on the `main` branch, the new `release/<version>` branch will be published. 
+The base branch of the project is **`main`**. All changes, bug fixes and new
+features alike, go to `main` through pull requests. There are no release
+branches: releases are made from `main`. You can track what goes into each
+release through [GitHub
+Milestones](https://github.com/memgraph/gqlalchemy/milestones?state=open).
 
 ## Contributing new features or bug fixes
 
 Please send a GitHub [Pull
-Request](https://github.com/memgraph/gqlalchemy/pulls) with a clear list of what
-you've done. Make sure all of your commits are atomic (one feature per commit).
+Request](https://github.com/memgraph/gqlalchemy/pulls) against `main` with a
+clear list of what you've done. Make sure all of your commits are atomic (one
+feature per commit).
 
-There are two main types of contributions:
-1. **Critical bug fixes**
-2. **New features or low priority bug fixes**
+For setting up the project, starting Memgraph for the tests and running them,
+see [AGENTS.md](AGENTS.md).
 
-Both types of fixes should be applied to the `main` branch.
+The **Build and Test** workflow runs on every pull request that isn't a draft
+and on every push to `main`. In order for a pull request to be
+merged, it needs an approving review from a code owner and the tests need to
+pass.
 
-In order for a pull request to be merged, a review by two code owners is required and the tests need to pass remotely.
+## Releases
+
+Maintainers release new versions from `main` in two steps, both run manually
+from the GitHub Actions tab:
+
+1. **Prepare Release** (`.github/workflows/prepare-release.yml`), with the new
+   version as input. It runs the Linux tests on `main`, then creates a
+   `prepare-release/v<version>` branch that sets the version in
+   `pyproject.toml`, adds the pull requests merged since the last release to
+   `docs/changelog.md`, regenerates the API reference docs, and opens a pull
+   request against `main`. Review the version, changelog and docs, then merge it.
+2. **Release** (`.github/workflows/release.yml`), run against `main` after the
+   prepare-release pull request is merged. It reads the version from
+   `pyproject.toml`, builds the packages with uv and publishes them (to Test
+   PyPI by default; uncheck the `test` input to publish to
+   [PyPI](https://pypi.org/project/GQLAlchemy/)), creates the `v<version>`
+   tag, deploys the docs to GitHub Pages and creates the [GitHub
+   release](https://github.com/memgraph/gqlalchemy/releases). The `dry_run`
+   input skips the tag, docs and GitHub release.
 
 ## Contact 
 
