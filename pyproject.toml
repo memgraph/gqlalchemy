@@ -18,30 +18,20 @@ dependencies = [
     "dacite>=1.9.0,<2.0.0",
     "adlfs>=2025.8.0",
     "neo4j>=5.28,<7.0.0",
-    # Two ranges so uv's universal lock forks at 3.13: below it, the tfgnn extra
-    # (TensorFlow 2.16) needs numpy<2; from 3.13, numpy 2 is required. Raise the
-    # first range once the tfgnn extra is gone.
-    "numpy>=1.26.4,<3.0; python_version < '3.13'",
-    "numpy>=2.2.6,<3.0; python_version >= '3.13'",
+    "numpy>=2.3,<3.0",
 ]
 
 [project.optional-dependencies]
 arrow = ["pyarrow>=22,<28"]
-tfgnn = [
-    "tensorflow-gnn>=1.0.0,<2.0.0; python_version < '3.13' and (sys_platform != 'win32' or python_version == '3.12')",
-    "tensorflow==2.16.2; python_version < '3.13' and (sys_platform != 'win32' or python_version == '3.12')",
-    "tf-keras>=2.16,<3.0; python_version < '3.13' and (sys_platform != 'win32' or python_version == '3.12')",
-]
-# dgl and the PyG extension wheels are only built for torch 2.4.
-dgl = ["torch>=2.4,<3.0"]
 dot = ["pydot>=4.0,<5.0.0"]
-torch_pyg = ["torch>=2.4,<3.0"]
+# torch 2.16 removed torch.jit.script, which torch-geometric (2.8.1 and older) calls on import.
+torch_pyg = ["torch>=2.8,<2.16", "torch-geometric>=2.7,<3.0"]
 docker = ["docker>=7.1,<8.0.0"]
 all = [
     "pyarrow>=22,<28",
-    "torch>=2.4,<3.0",
+    "torch>=2.8,<2.16",
+    "torch-geometric>=2.7,<3.0",
     "docker>=7.1,<8.0.0",
-    "tensorflow-gnn>=1.0.0,<2.0.0; python_version < '3.13' and (sys_platform != 'win32' or python_version == '3.12')",
     "pydot>=4.0,<5.0.0",
 ]
 
@@ -84,12 +74,3 @@ explicit = true
 
 [tool.uv.sources]
 torch = { index = "pytorch-cpu" }
-
-[tool.uv]
-constraint-dependencies = [
-    # Older apache-beam versions fail to build with modern setuptools
-    "apache-beam>=2.50.0",
-    # Below 3.13 the lock holds numpy 1.26 for the tfgnn extra, and pyarrow 26+
-    # needs numpy 2 at runtime (its metadata doesn't say so).
-    "pyarrow<26; python_version < '3.13'",
-]
