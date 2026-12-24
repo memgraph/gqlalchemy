@@ -12,17 +12,22 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+"""The abstract base class for exporting a Memgraph graph to a Python graph library."""
+
 from abc import ABC, abstractmethod
 
 
 class Transporter(ABC):
+    """Abstract base class for exporting the graph stored in Memgraph to a Python graph object."""
+
     def __init__(self) -> None:
         super().__init__()
 
     @abstractmethod
     def export(query_results):
-        """Abstract method that will be overridden by subclasses that will know which correct graph type to create.
+        """Exports the graph stored in Memgraph. Subclasses implement it for a specific graph type.
+
         Raises:
-            NotImplementedError: The method must be override by a specific translator.
+            NotImplementedError: When a subclass doesn't override it.
         """
         raise NotImplementedError("Subclasses must override this method in order to produce graph of a correct type.")

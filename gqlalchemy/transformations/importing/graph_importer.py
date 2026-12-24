@@ -12,6 +12,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+"""Import of NetworkX and PyG graphs, and of Graphviz DOT files, into Memgraph."""
+
 from gqlalchemy import Memgraph
 from gqlalchemy.transformations.graph_type import GraphType, raise_if_removed_graph_type
 from gqlalchemy.transformations.importing.importer import Importer
@@ -38,13 +40,36 @@ except ModuleNotFoundError:
 
 
 class GraphImporter(Importer):
-    """Imports PyG or NetworkX graph representations to Memgraph.
-    The following code will suffice for importing queries.
-    >>> importer = GraphImporter("nx")
-    graph = nx.Graph(...)
-    importer.translate(graph)  # queries are inserted in this step
+    """Imports NetworkX or PyG graphs into Memgraph.
+
     Args:
-        graph_type: The type of the graph.
+        graph_type: The graph type to import from: `"NX"` for NetworkX or `"PYG"` for PyTorch Geometric
+            (case-insensitive). PyG needs the `torch_pyg` extra.
+        host: The Memgraph host.
+        port: The Memgraph port.
+        username: The username for Memgraph.
+        password: The password for Memgraph.
+        encrypted: Whether the connection is encrypted with SSL.
+        client_name: The client name sent to Memgraph.
+        lazy: Whether results are fetched lazily.
+
+    Raises:
+        ValueError: When `graph_type` is `"DGL"` or `"TFGNN"` (removed in GQLAlchemy 2.0) or isn't a
+            supported graph type.
+        ModuleNotFoundError: When `graph_type` is `"PYG"` and PyTorch Geometric isn't installed.
+
+    Examples:
+        Import a NetworkX graph:
+
+        ```python
+        import networkx as nx
+        from gqlalchemy.transformations.importing.graph_importer import GraphImporter
+
+        graph = nx.DiGraph()
+        graph.add_edge(1, 2)
+        importer = GraphImporter("nx")
+        importer.translate(graph)
+        ```
     """
 
     def __init__(
@@ -70,19 +95,27 @@ class GraphImporter(Importer):
             raise ValueError("Unknown import option. Currently supported options are: PyG and NetworkX.")
 
     def translate(self, graph) -> None:
-        """Gets cypher queries using the underlying translator and then inserts all queries to Memgraph DB.
+        """Translates the graph to Cypher queries and runs them in Memgraph.
+
         Args:
-            graph: PyTorch Geometric or NetworkX graph instance.
+            graph (networkx.Graph | torch_geometric.data.Data | torch_geometric.data.HeteroData): The graph to
+                import, of the type given by `graph_type`.
         """
         memgraph = Memgraph()
         for query in self.translator.to_cypher_queries(graph):
             memgraph.execute(query)
 
     def translate_dot_file(self, path: str) -> None:
-        """Parses a DOT file to a NetworkX graph and imports it to Memgraph. This method is available when ```graph_type="NX"```
+        """Parses a Graphviz DOT file to a NetworkX graph and imports it into Memgraph.
+
+        Only the first graph in the file is imported. Needs `graph_type="NX"` and the `dot` extra (pydot).
 
         Args:
-            - ``path`` - Path to a DOT file.
+            path: The path to the DOT file.
+
+        Raises:
+            ValueError: When the importer's graph type isn't NetworkX or the file can't be parsed.
+            ModuleNotFoundError: When pydot isn't installed.
         """
         self._raise_if_not_nx_importer()
         raise_if_not_imported(dependency=pydot, dependency_name="pydot")
@@ -95,10 +128,16 @@ class GraphImporter(Importer):
         self.translate(graph)
 
     def translate_dot_data(self, dot_data: str) -> None:
-        """Parses DOT content to a NetworkX graph and imports it to Memgraph. This method is available when ```graph_type="NX"```.
+        """Parses Graphviz DOT content to a NetworkX graph and imports it into Memgraph.
+
+        Only the first graph in the content is imported. Needs `graph_type="NX"` and the `dot` extra (pydot).
 
         Args:
-            - ``dot_data`` - Raw DOT graph content.
+            dot_data: The DOT graph content.
+
+        Raises:
+            ValueError: When the importer's graph type isn't NetworkX or the content can't be parsed.
+            ModuleNotFoundError: When pydot isn't installed.
         """
         self._raise_if_not_nx_importer()
         raise_if_not_imported(dependency=pydot, dependency_name="pydot")

@@ -12,6 +12,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+"""Export of the graph stored in Memgraph to NetworkX and PyG graphs."""
+
 from gqlalchemy.exceptions import raise_if_not_imported
 import gqlalchemy.memgraph_constants as mg_consts
 from gqlalchemy.transformations.export.transporter import Transporter
@@ -25,9 +27,33 @@ except ModuleNotFoundError:
 
 
 class GraphTransporter(Transporter):
-    """Here is a possible example for using this module:
-    >>> transporter = GraphTransporter("nx")
-    graph = transporter.export()
+    """Exports the graph stored in Memgraph to a NetworkX or PyG graph.
+
+    Args:
+        graph_type: The graph type to export to: `"NX"` for NetworkX or `"PYG"` for PyTorch Geometric
+            (case-insensitive). PyG needs the `torch_pyg` extra.
+        host: The Memgraph host.
+        port: The Memgraph port.
+        username: The username for Memgraph.
+        password: The password for Memgraph.
+        encrypted: Whether the connection is encrypted with SSL.
+        client_name: The client name sent to Memgraph.
+        lazy: Whether results are fetched lazily.
+
+    Raises:
+        ValueError: When `graph_type` is `"DGL"` or `"TFGNN"` (removed in GQLAlchemy 2.0) or isn't a
+            supported graph type.
+        ModuleNotFoundError: When `graph_type` is `"PYG"` and PyTorch Geometric isn't installed.
+
+    Examples:
+        Export the graph to a NetworkX graph:
+
+        ```python
+        from gqlalchemy.transformations.export.graph_transporter import GraphTransporter
+
+        transporter = GraphTransporter("nx")
+        graph = transporter.export()
+        ```
     """
 
     def __init__(
@@ -41,13 +67,6 @@ class GraphTransporter(Transporter):
         client_name: str = mg_consts.MG_CLIENT_NAME,
         lazy: bool = mg_consts.MG_LAZY,
     ) -> None:
-        """Initializes GraphTransporter. It is used for converting Memgraph graph to the specific graph type offered by some Python package (PyG or NetworkX).
-        Here is a possible example for using this module:
-        >>> transporter = GraphTransporter("nx")
-        graph = transporter.export()
-        Args:
-            graph_type: pyg or nx
-        """
         super().__init__()
         raise_if_removed_graph_type(graph_type)
         self.graph_type = graph_type.upper()
@@ -60,5 +79,10 @@ class GraphTransporter(Transporter):
             raise ValueError("Unknown export option. Currently supported options are: PyG and NetworkX.")
 
     def export(self):
-        """Creates graph instance for the wanted export option."""
+        """Returns the graph stored in Memgraph as a graph of the chosen type.
+
+        Returns:
+            (networkx.DiGraph | torch_geometric.data.HeteroData): A `networkx.DiGraph` for NetworkX or a
+                `torch_geometric.data.HeteroData` object for PyG.
+        """
         return self.translator.get_instance()
