@@ -92,4 +92,7 @@ torch = { index = "pytorch-cpu" }
 constraint-dependencies = [
     # Older apache-beam versions fail to build with modern setuptools
     "apache-beam>=2.50.0",
+    # Below 3.13 the lock holds numpy 1.26 for the tfgnn extra, and pyarrow 26+
+    # needs numpy 2 at runtime (its metadata doesn't say so).
+    "pyarrow<26; python_version < '3.13'",
 ]
