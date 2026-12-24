@@ -155,7 +155,9 @@ class Memgraph(DatabaseClient):
         password: The password to authenticate with.
         encrypted: Whether to use an encrypted (SSL) connection.
         client_name: The client name sent to Memgraph when connecting.
-        lazy: Whether to use pymgclient's lazy connection mode, in which results are pulled only when fetched.
+        lazy: Meant to turn on pymgclient's lazy connection mode, in which results are pulled only when fetched.
+            Not used yet: connections always use the default mode
+            ([#356](https://github.com/memgraph/gqlalchemy/issues/356)).
         routing: Whether to use client-side routing in a high-availability cluster. When `True`, `host` and `port`
             point to a coordinator, and each connection is routed to the data instance serving `access_mode`.
         access_mode: With `routing`, the instance a connection is routed to: `"WRITE"` (the main, the default) or
@@ -578,6 +580,9 @@ class Memgraph(DatabaseClient):
             GQLAlchemyUniquenessConstraintError: If the node's unique fields match more than one node.
             GQLAlchemyOnDiskPropertyDatabaseNotDefinedError: If the node has an on-disk property set and no on-disk
                 property database is attached.
+                The client raises it after [`remove_on_disk_storage`][gqlalchemy.vendors.memgraph.Memgraph.remove_on_disk_storage].
+                If [`init_disk_storage`][gqlalchemy.vendors.memgraph.Memgraph.init_disk_storage] was never called, it raises
+                `AttributeError` instead.
         """
         result = None
         if node._id is not None:
@@ -630,6 +635,9 @@ class Memgraph(DatabaseClient):
             GQLAlchemyError: If no matching node or more than one matching node is found.
             GQLAlchemyOnDiskPropertyDatabaseNotDefinedError: If the node has on-disk properties and no on-disk
                 property database is attached.
+                The client raises it after [`remove_on_disk_storage`][gqlalchemy.vendors.memgraph.Memgraph.remove_on_disk_storage].
+                If [`init_disk_storage`][gqlalchemy.vendors.memgraph.Memgraph.init_disk_storage] was never called, it raises
+                `AttributeError` instead.
         """
         if node._id is not None:
             result = self.load_node_with_id(node)
@@ -678,6 +686,9 @@ class Memgraph(DatabaseClient):
                 neither the id nor the start and end node ids are set.
             GQLAlchemyOnDiskPropertyDatabaseNotDefinedError: If the relationship has on-disk properties and no
                 on-disk property database is attached.
+                The client raises it after [`remove_on_disk_storage`][gqlalchemy.vendors.memgraph.Memgraph.remove_on_disk_storage].
+                If [`init_disk_storage`][gqlalchemy.vendors.memgraph.Memgraph.init_disk_storage] was never called, it raises
+                `AttributeError` instead.
         """
         if relationship._id is not None:
             result = self.load_relationship_with_id(relationship)
@@ -726,6 +737,9 @@ class Memgraph(DatabaseClient):
             GQLAlchemyError: If neither the id nor the start and end node ids are set.
             GQLAlchemyOnDiskPropertyDatabaseNotDefinedError: If the relationship has an on-disk property set and no
                 on-disk property database is attached.
+                The client raises it after [`remove_on_disk_storage`][gqlalchemy.vendors.memgraph.Memgraph.remove_on_disk_storage].
+                If [`init_disk_storage`][gqlalchemy.vendors.memgraph.Memgraph.init_disk_storage] was never called, it raises
+                `AttributeError` instead.
         """
         if relationship._id is not None:
             result = self.save_relationship_with_id(relationship)
