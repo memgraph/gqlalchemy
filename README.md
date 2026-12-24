@@ -17,7 +17,7 @@ An Object Graph Mapper or OGM provides a developer-friendly workflow that allows
 
 ### Prerequisites
 
-- **Python 3.10+**
+- **Python 3.11+**
 - [`pymgclient`](https://github.com/memgraph/pymgclient):
 
   - Install `pymgclient` [build prerequisites](https://memgraph.github.io/pymgclient/introduction.html#build-prerequisites)
@@ -28,7 +28,7 @@ An Object Graph Mapper or OGM provides a developer-friendly workflow that allows
   ```
 
 > [!NOTE]
-> GQLAlchemy is tested on Python `3.10` through `3.14` in CI. Some optional extras
+> GQLAlchemy is tested on Python `3.11` through `3.14` in CI. Some optional extras
 > (for example TensorFlow/TF-GNN stacks) are available only for a subset of Python
 > versions due to upstream wheel availability.
 

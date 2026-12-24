@@ -62,7 +62,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+        python-version: ["3.11", "3.12", "3.13", "3.14"]
     env:
       OS: ubuntu-24.04
       # uv would otherwise use the version in .python-version instead of the matrix one.
@@ -133,7 +133,7 @@ jobs:
           docker logs neo4j-test 2>&1 | tail -30 || true
 
       - name: Install More Packages (Python <= 3.12)
-        if: ${{ matrix.python-version == '3.10' || matrix.python-version == '3.11' || matrix.python-version == '3.12' }}
+        if: ${{ matrix.python-version == '3.11' || matrix.python-version == '3.12' }}
         run: |
           ps aux | grep memgraph
           EXTRAS="--extra arrow --extra dgl --extra docker --extra dot --extra tfgnn"
@@ -165,7 +165,7 @@ jobs:
           uv build
 
       - name: Run Tests (Python <= 3.12)
-        if: ${{ matrix.python-version == '3.10' || matrix.python-version == '3.11' || matrix.python-version == '3.12' }}
+        if: ${{ matrix.python-version == '3.11' || matrix.python-version == '3.12' }}
         env:
           TF_USE_LEGACY_KERAS: "1"
         run: |
@@ -197,7 +197,7 @@ jobs:
           cp gqlalchemy/query_modules/push_streams/* "${RUNNER_TEMP}/wheel-test/gqlalchemy/query_modules/push_streams/"
 
       - name: Test installed wheel (Python <= 3.12)
-        if: ${{ matrix.python-version == '3.10' || matrix.python-version == '3.11' || matrix.python-version == '3.12' }}
+        if: ${{ matrix.python-version == '3.11' || matrix.python-version == '3.12' }}
         env:
           TF_USE_LEGACY_KERAS: "1"
         working-directory: ${{ runner.temp }}/wheel-test
@@ -295,7 +295,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+        python-version: ["3.11", "3.12", "3.13", "3.14"]
     env:
       OS: windows-latest
       # uv would otherwise use the version in .python-version instead of the matrix one.
