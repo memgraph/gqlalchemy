@@ -10,7 +10,7 @@ language, you will find the how-to guides very useful.
 
 Object graph mapper (OGM) in GQLAlchemy maps Python classes to nodes and
 relationships in graph database and converts function calls to Cypher queries.
-To learn more about how to use OGM, take at [**OGM how-to guide**](ogm.md).
+To learn more about how to use OGM, take a look at the [**OGM how-to guide**](ogm.md).
 
 ## Query builder
 
@@ -98,5 +98,5 @@ into Memgraph graphs. These transformations take the source graph object and
 translate it to the appropriate Cypher queries. The Cypher queries are then
 executed to create a graph inside Memgraph.
 
-- [**Import NetworkX graph into Memgraph**](#import-networkx-graph-into-memgraph)
-- [**Import PyG graph into Memgraph**](#import-pyg-graph-into-memgraph)
+- [**Import NetworkX graph into Memgraph**](translators/import-python-graphs.md#import-networkx-graph-into-memgraph)
+- [**Import PyG graph into Memgraph**](translators/import-python-graphs.md#import-pyg-graph-into-memgraph)

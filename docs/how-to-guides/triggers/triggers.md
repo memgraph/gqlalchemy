@@ -4,17 +4,9 @@ Because Memgraph supports database triggers on `CREATE`, `UPDATE` and `DELETE`
 operations, GQLAlchemy also implements a simple interface for maintaining these
 triggers. 
 
-!!! info
-    You can also use this feature with Neo4j:
-
-    ```python
-    db = Neo4j(host="localhost", port="7687", username="neo4j", password="test")
-    ```
-
-
 ## 1. Create the trigger
 
-To set up the trigger, first, create a `MemgraphTrigger` object with all the
+To set up the trigger, first, create a [`MemgraphTrigger`][gqlalchemy.models.MemgraphTrigger] object with all the
 required arguments:
 
 - `name: str` ➡ The name of the trigger.
@@ -22,11 +14,11 @@ required arguments:
   execution. The options are: `TriggerEventType.CREATE`,
   `TriggerEventType.UPDATE` and `TriggerEventType.DELETE`.
 - `event_object: TriggerEventObject` ➡ The objects that are affected with the
-  `event_type`. The options are: ``TriggerEventObject.ALL,
+  `event_type`. The options are: `TriggerEventObject.ALL`,
   `TriggerEventObject.NODE` and `TriggerEventObject.RELATIONSHIP`.
 - `execution_phase: TriggerExecutionPhase` ➡ The phase when the trigger should
-  be executed in regard to the transaction commit. The options are: `BEFORE` and
-  `AFTER`.
+  be executed in regard to the transaction commit. The options are:
+  `TriggerExecutionPhase.BEFORE` and `TriggerExecutionPhase.AFTER`.
 - `statement: str` ➡ The Cypher query that should be executed when the trigger
   fires.
 
@@ -53,7 +45,7 @@ trigger = MemgraphTrigger(
 db.create_trigger(trigger)
 ```
 
-The trigger names `ratings_trigger` will be executed every time a node is
+The trigger named `ratings_trigger` will be executed every time a node is
 created in the database. After the transaction that created the node in question
 finishes, the Cypher query `statement` will execute, and in this case, it will
 set the property `created_at` of the newly created node to the current date and
@@ -61,7 +53,7 @@ time.
 
 ## 2. Check the status of a trigger
 
-You can return all of the triggers from the database with the `get_Triggers()`
+You can return all of the triggers from the database with the `get_triggers()`
 method:
 
 ```python

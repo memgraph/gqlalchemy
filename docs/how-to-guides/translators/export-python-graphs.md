@@ -15,8 +15,8 @@ In this guide you will learn how to:
     - [Prerequisites](#prerequisites)
     - [Create and run a Python script](#create-and-run-a-python-script)
   - [Export data from Memgraph into PyG graph](#export-data-from-memgraph-into-pyg-graph)
-    - [Prerequisites](#prerequisites-1)
-    - [Create and run a Python script](#create-and-run-a-python-script-1)
+    - [Prerequisites](#prerequisites_1)
+    - [Create and run a Python script](#create-and-run-a-python-script_1)
   - [DGL and TF-GNN: removed in 2.0](#dgl-and-tf-gnn-removed-in-20)
   - [Learn more](#learn-more)
 
@@ -104,7 +104,7 @@ print(graph.number_of_nodes())
 
 To run it, open a command-line interpreter and run the following command:
 
-```python
+```bash
 python3 memgraph-to-nx.py
 ```
 
@@ -143,7 +143,7 @@ print(graph[can_etype].num_edges)
 
 To run it, open a command-line interpreter and run the following command:
 
-```python
+```bash
 python3 memgraph-to-pyg.py
 ```
 

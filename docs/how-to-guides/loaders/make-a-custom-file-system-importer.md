@@ -10,13 +10,6 @@ your own by extending abstract classes `FileSystemHandler` and `DataLoader`,
 respectively.
 
 !!! info
-    You can also use this feature with Neo4j:
-
-    ```python
-    db = Neo4j(host="localhost", port="7687", username="neo4j", password="test")
-    ```
-
-!!! info
     The features below aren’t included in the default GQLAlchemy installation. To use them, make sure to [install GQLAlchemy](../../installation.md) with the relevant extras.
 
 ## Implementing a new `FileSystemHandler`
@@ -37,6 +30,9 @@ is to override the `get_path` method.
 ```python
 import adlfs
 
+from gqlalchemy.transformations.importing.loaders import FileSystemHandler
+
+
 class AzureBlobFileSystemHandler(FileSystemHandler):
 
     def __init__(self, container_name: str, **kwargs) -> None:
@@ -55,6 +51,12 @@ Next, you are going to wrap the `TableToGraphImporter` class. This is optional s
 `PyArrowAzureBlobImporter`. This class should initialize the `AzureBlobFileSystemHandler` and leave the rest to the `PyArrowImporter` class. It should also receive a `file_extension_enum` argument, which defines the file type that you are going to be reading.
 
 ```python
+from typing import Any, Dict, Optional
+
+from gqlalchemy import Memgraph
+from gqlalchemy.transformations.importing.loaders import PyArrowFileTypeEnum, PyArrowImporter
+
+
 class PyArrowAzureBlobImporter(PyArrowImporter):
     """PyArrowImporter wrapper for use with Azure Blob File System."""
 
@@ -78,12 +80,12 @@ class PyArrowAzureBlobImporter(PyArrowImporter):
 
 ### 3. Call `translate()`
 
-Finally, to use your custom file system, initialize the Importer class and call
-`translate()`
+Finally, to use your custom file system, initialize the importer class and call
+`translate()`:
 
 ```python
 importer = PyArrowAzureBlobImporter(
-    container_name="test"
+    container_name="test",
     file_extension_enum=PyArrowFileTypeEnum.Parquet,
     data_configuration=parsed_yaml,
     account_name="your_account_name",

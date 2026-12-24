@@ -61,7 +61,7 @@ First, connect to a running Memgraph instance. Next, drop the database to be sur
 
 To run it, open a command-line interpreter and run the following command:
 
-```python
+```bash
 python3 networkx-graph.py
 ```
 
@@ -162,7 +162,7 @@ First, connect to a running Memgraph instance. Next, drop the database to be sur
 
 To run it, open a command-line interpreter and run the following command:
 
-```python
+```bash
 python3 pyg-graph.py
 ```
 
