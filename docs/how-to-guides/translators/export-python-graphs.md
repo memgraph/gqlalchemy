@@ -1,6 +1,6 @@
 # How to export data from Memgraph into Python graphs
 
-GQLAlchemy holds translators that can export Memgraph graphs into Python graphs ([NetworkX](https://networkx.org/), [PyG](https://pytorch-geometric.readthedocs.io/en/latest/), [DGL](https://www.dgl.ai/) or [TF-GNN](https://github.com/tensorflow/gnn) graphs). These translators create a Python graph instance from the graph stored in Memgraph. 
+GQLAlchemy holds translators that can export Memgraph graphs into Python graphs ([NetworkX](https://networkx.org/) or [PyG](https://pytorch-geometric.readthedocs.io/en/latest/) graphs). These translators create a Python graph instance from the graph stored in Memgraph. 
 
 [![docs-source](https://img.shields.io/badge/source-examples-FB6E00?logo=github&style=for-the-badge)](https://github.com/memgraph/gqlalchemy/tree/main/tests/transformations/translators)
 [![docs-source](https://img.shields.io/badge/source-translators-FB6E00?logo=github&style=for-the-badge)](https://github.com/memgraph/gqlalchemy/tree/main/gqlalchemy/transformations/translators)
@@ -17,12 +17,7 @@ In this guide you will learn how to:
   - [Export data from Memgraph into PyG graph](#export-data-from-memgraph-into-pyg-graph)
     - [Prerequisites](#prerequisites-1)
     - [Create and run a Python script](#create-and-run-a-python-script-1)
-  - [Export data from Memgraph into DGL graph](#export-data-from-memgraph-into-dgl-graph)
-    - [Prerequisites](#prerequisites-2)
-    - [Create and run a Python script](#create-and-run-a-python-script-2)
-  - [Export data from Memgraph into TF-GNN graph](#export-data-from-memgraph-into-tf-gnn-graph)
-    - [Prerequisites](#prerequisites-3)
-    - [Create and run a Python script](#create-and-run-a-python-script-3)
+  - [DGL and TF-GNN: removed in 2.0](#dgl-and-tf-gnn-removed-in-20)
   - [Learn more](#learn-more)
 
 ## General prerequisites
@@ -163,95 +158,23 @@ You will get the following output:
 This means that the PyG graph has the correct number of node and edge types, as well as correct total number of nodes and edges. You can explore it more to see if it has all the required features.
 
 
-## Export data from Memgraph into DGL graph
+## DGL and TF-GNN: removed in 2.0
 
-### Prerequisites
+GQLAlchemy 2.0 removed the DGL and TF-GNN translators (`DGLTranslator` and `TFGNNTranslator`) and the `dgl` and `tfgnn` extras, because [DGL](https://www.dgl.ai/) and [TensorFlow GNN](https://github.com/tensorflow/gnn) are no longer developed. `GraphTransporter("dgl")` and `GraphTransporter("tfgnn")` now raise a `ValueError` that names the replacement.
 
-Except for the [**general prerequisites**](#general-prerequisites), you also need to install [**Deep Graph Library**](https://www.dgl.ai/pages/start.html).
+- **DGL**: export the graph into NetworkX with `NxTranslator`, then convert it with `dgl.from_networkx()`. If you work with `PyGTranslator`, convert its graph with `torch_geometric.utils.to_networkx()` first.
 
-### Create and run a Python script
+    ```python
+    import dgl
+    from gqlalchemy.transformations.translators.nx_translator import NxTranslator
 
-Create a new Python script `memgraph-to-dgl.py`, in the code editor of your choice, with the following code:
+    nx_graph = NxTranslator().get_instance()
+    dgl_graph = dgl.from_networkx(nx_graph)
+    ```
 
-```python
-from gqlalchemy.transformations.translators.dgl_translator import DGLTranslator
+    To keep numeric properties as features, pass their names in `node_attrs` and `edge_attrs`. DGL needs them on every node or relationship.
 
-translator = DGLTranslator()
-graph = translator.get_instance()
-
-print(len(graph.canonical_etypes))
-print(len(graph.ntypes))
-
-source_node_label, edge_type, dest_node_label = ("Node", "CONNECTION", "Node")
-can_etype = (source_node_label, edge_type, dest_node_label)
-print(graph[can_etype].number_of_nodes())
-print(graph[can_etype].number_of_edges())
-print(len(graph.nodes[source_node_label].data.keys()))
-print(len(graph.edges[(source_node_label, edge_type, dest_node_label)].data.keys()))
-```
-
-To run it, open a command-line interpreter and run the following command:
-
-```python
-python3 memgraph-to-dgl.py
-```
-
-You will get the following output:
-```
-1
-1
-4
-8
-3
-3
-```
-
-This means that the DGL graph has the correct number of node and edge types, total number of nodes and edges, as well as node and edge features. You can explore it more to see if it has all the required features.
-
-## Export data from Memgraph into TF-GNN graph
-
-### Prerequisites
-
-Except for the [**general prerequisites**](#general-prerequisites), you also need to install [**TensorFlow GNN**](https://github.com/tensorflow/gnn). You can install it with:
-
-```bash
-pip install tensorflow-gnn
-```
-
-Note: TF-GNN requires TensorFlow 2.x. For TensorFlow 2.16 and above, you may need to set `TF_USE_LEGACY_KERAS=1` environment variable.
-
-### Create and run a Python script
-
-Create a new Python script `memgraph-to-tfgnn.py`, in the code editor of your choice, with the following code:
-
-```python
-import os
-os.environ["TF_USE_LEGACY_KERAS"] = "1"  # Required for TensorFlow 2.16+
-
-from gqlalchemy.transformations.translators.tfgnn_translator import TFGNNTranslator
-
-translator = TFGNNTranslator()
-graph_tensor = translator.get_instance()
-
-print("Node sets:", list(graph_tensor.node_sets.keys()))
-print("Edge sets:", list(graph_tensor.edge_sets.keys()))
-
-for node_set_name, node_set in graph_tensor.node_sets.items():
-    print(f"Node set '{node_set_name}': {node_set.sizes[0]} nodes")
-    print(f"  Features: {list(node_set.features.keys())}")
-
-for edge_set_name, edge_set in graph_tensor.edge_sets.items():
-    print(f"Edge set '{edge_set_name}': {edge_set.sizes[0]} edges")
-    print(f"  Features: {list(edge_set.features.keys())}")
-```
-
-To run it, open a command-line interpreter and run the following command:
-
-```python
-python3 memgraph-to-tfgnn.py
-```
-
-You will get output showing the node sets, edge sets, and their features. The TF-GNN GraphTensor can now be used directly with TensorFlow GNN models for graph neural network training.
+- **TF-GNN**: use the [`gnn` module in MAGE](https://memgraph.com/docs/database/advanced-algorithms/available-algorithms/gnn). `CALL gnn.tf_export()` returns the graph as TF-GNN JSON and `CALL gnn.tf_import()` loads it back into Memgraph. The same module has `gnn.pyg_export()` and `gnn.pyg_import()` for PyG.
 
 ## Learn more
 

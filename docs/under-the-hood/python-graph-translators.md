@@ -12,7 +12,7 @@ Within the code, translators are divided into the following parts, depending on 
 
 - [**NetworkX graph translator**](#networkx-graph-translator)
 - [**PyG graph translator**](#pyg-graph-translator)
-- [**DGL graph translator**](#dgl-graph-translator)
+- [**DGL and TF-GNN translators: removed in 2.0**](#dgl-and-tf-gnn-translators-removed-in-20)
 
 
 ## NetworkX graph translator
@@ -83,33 +83,12 @@ The `get_instance()` method returns an instance of PyG heterograph from all rela
 graph =  PyGTranslator().get_instance()
 ```
 
-## DGL graph translator
+## DGL and TF-GNN translators: removed in 2.0
 
-The `DGLTranslator` class implements the DGL graph translator and inherits from the `Translator` class. The `DGLTranslator` class can be imported from the `gqlalchemy.transformations.translators.dgl_translator` module. 
+GQLAlchemy 2.0 removed `DGLTranslator` and `TFGNNTranslator`, along with the `dgl` and `tfgnn` extras, because [DGL](https://www.dgl.ai/) and [TensorFlow GNN](https://github.com/tensorflow/gnn) are no longer developed. Passing `"dgl"` or `"tfgnn"` to `GraphTransporter` or `GraphImporter` raises a `ValueError` that names the replacement.
 
-[![docs-source](https://img.shields.io/badge/source-DGL%20Translator-FB6E00?logo=github&style=for-the-badge)](https://github.com/memgraph/gqlalchemy/blob/main/gqlalchemy/transformations/translators/dgl_translator.py)
-
-Translating the graph means that you can **import** DGL graph into Memgraph as well as **export** data from Memgraph into DGL graph in your Python code. The `DGLTranslator` defines two important methods:
- 
-- [`to_cypher_queries()`](#to_cypher_queries-method-2) - The method which generates Cypher queries to create a graph in Memgraph.
-- [`get_instance()`](#get_instance-method-2) - The method which creates PyG instance from the graph stored in Memgraph. 
-
-### `to_cypher_queries()` method
-
-The `to_cypher_queries()` method produces Cypher queries to create graph objects in Memgraph for both homogeneous and heterogeneous graph. If the graph is homogeneous, the default `_N` as a node label and `_E` as a relationship label will be used. This method can translate one-dimensional as well as multidimensional features to Memgraph properties. Isolated nodes in the graph won't get translated into Memgraph. Nodes and relationships will have property `dgl_id` set to the ID they have as part of the DGL graph for the consistency reasons. To run the generated queries, the following code can be used:
-
-```
-for query in DGLTranslator().to_cypher_queries(dgl_graph):
-    memgraph.execute(query)
-```
-
-### `get_instance()` method
-
-The `get_instance()` method returns instance of DGL heterograph from all relationships stored in Memgraph. Isolated nodes are ignored because they don't contribute in message passing neural networks. Only numerical properties that are set on all nodes and relationships are translated to the DGL instance since that is DGL requirement. Hence, any string properties, as well as numerical properties, that aren't set on all nodes or relationships, won't be translated to the DGL instance. However, properties of type list will be translated to the PyG instance as a feature. Regardless of how data is connected in Memgraph, the returned DGL graph will be a heterograph instance. To create DGL graph from data stored in Memgraph, following code can be run:
-
-```
-graph =  DGLTranslator().get_instance()
-```
+- **DGL**: export with `NxTranslator` and convert the graph with `dgl.from_networkx()`. To import a DGL graph, convert it with `dgl.to_networkx()` and use `NxTranslator`. See [DGL and TF-GNN: removed in 2.0](../how-to-guides/translators/export-python-graphs.md#dgl-and-tf-gnn-removed-in-20) for an example.
+- **TF-GNN**: use the [`gnn` module in MAGE](https://memgraph.com/docs/database/advanced-algorithms/available-algorithms/gnn): `gnn.tf_export()` and `gnn.tf_import()`, or `gnn.pyg_export()` and `gnn.pyg_import()` for PyG.
 
 ## Where to next?
 
