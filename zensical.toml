@@ -97,9 +97,10 @@ api_root_uri = "reference"
 exclude_private = true
 # gqlalchemy/query_modules/push_streams has no __init__.py: it holds query module files, not a package.
 on_implicit_namespace_package = "skip"
-# Internal modules: connection defaults, constants and the Memgraph query modules
+# Internal modules: connection defaults, constants, graph type checks and the Memgraph query modules
 # (Python files loaded into Memgraph, not imported by users).
 exclude = [
+  "gqlalchemy.transformations.graph_type",
   "gqlalchemy.memgraph_constants",
   "gqlalchemy.transformations.constants",
   "gqlalchemy.query_modules",

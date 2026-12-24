@@ -45,7 +45,7 @@ Through this guide, you will learn how to use the GQLAlchemy query builder to:
 
 ## Create nodes and relationships
 
-Methods [`create()`](../reference/gqlalchemy/query_builders/declarative_base.md#create), [`merge()`](../reference/gqlalchemy/query_builders/declarative_base.md#merge), [`match()`](../reference/gqlalchemy/query_builders/declarative_base.md#match), [`node()`](../reference/gqlalchemy/query_builders/declarative_base.md#node), [`to()`](../reference/gqlalchemy/query_builders/declarative_base.md#to) and [`from_()`](../reference/gqlalchemy/query_builders/declarative_base.md#from_) are most often used when building a query to create or merge nodes and relationships.
+Methods [`create()`][gqlalchemy.query_builders.declarative_base.DeclarativeBase.create], [`merge()`][gqlalchemy.query_builders.declarative_base.DeclarativeBase.merge], [`match()`][gqlalchemy.query_builders.declarative_base.DeclarativeBase.match], [`node()`][gqlalchemy.query_builders.declarative_base.DeclarativeBase.node], [`to()`][gqlalchemy.query_builders.declarative_base.DeclarativeBase.to] and [`from_()`][gqlalchemy.query_builders.declarative_base.DeclarativeBase.from_] are most often used when building a query to create or merge nodes and relationships.
 
 ### Create a node
 
@@ -256,7 +256,7 @@ Read more about `MERGE` clause in the [Cypher manual](https://memgraph.com/docs/
 
 ## Set or update properties and labels
 
-The [`set_()`](../reference/gqlalchemy/query_builders/declarative_base.md#set_) method is used to set labels on nodes, and properties on nodes and relationships. When being set, labels and properties can be updated or created, depending on the operator used as the argument of `set_()` method.
+The [`set_()`][gqlalchemy.query_builders.declarative_base.DeclarativeBase.set_] method is used to set labels on nodes, and properties on nodes and relationships. When being set, labels and properties can be updated or created, depending on the operator used as the argument of `set_()` method.
 
 ### Set a property
 
@@ -485,9 +485,9 @@ All the properties in the map (value of the `literal` argument) that are on a gr
 
 ## Filter data
 
-You can use the methods [`where()`](../reference/gqlalchemy/query_builders/declarative_base.md#where), [`where_not()`](../reference/gqlalchemy/query_builders/declarative_base.md#where_not), [`or_where()`](../reference/gqlalchemy/query_builders/declarative_base.md#or_where),
-[`or_where_not()`](../reference/gqlalchemy/query_builders/declarative_base.md#or_where_node), [`and_where()`](../reference/gqlalchemy/query_builders/declarative_base.md#and_where), [`and_where_not()`](../reference/gqlalchemy/query_builders/declarative_base.md#and_where_not), [`xor_where()`](../reference/gqlalchemy/query_builders/declarative_base.md#xor_where) and
-[`xor_where_not()`](../reference/gqlalchemy/query_builders/declarative_base.md#xor_where_not) to construct queries that will filter data.
+You can use the methods [`where()`][gqlalchemy.query_builders.declarative_base.DeclarativeBase.where], [`where_not()`][gqlalchemy.query_builders.declarative_base.DeclarativeBase.where_not], [`or_where()`][gqlalchemy.query_builders.declarative_base.DeclarativeBase.or_where],
+[`or_not_where()`][gqlalchemy.query_builders.declarative_base.DeclarativeBase.or_not_where], [`and_where()`][gqlalchemy.query_builders.declarative_base.DeclarativeBase.and_where], [`and_not_where()`][gqlalchemy.query_builders.declarative_base.DeclarativeBase.and_not_where], [`xor_where()`][gqlalchemy.query_builders.declarative_base.DeclarativeBase.xor_where] and
+[`xor_not_where()`][gqlalchemy.query_builders.declarative_base.DeclarativeBase.xor_not_where] to construct queries that will filter data.
 
 
 
@@ -829,7 +829,7 @@ Just like in [property comparison](#filter-data-by-property-comparison), it is p
 
 ## Return results
 
-You can use the methods [`return_()`](../reference/gqlalchemy/query_builders/declarative_base.md#return_), [`limit()`](../reference/gqlalchemy/query_builders/declarative_base.md#limit), [`skip()`](../reference/gqlalchemy/query_builders/declarative_base.md#skip) and [`order_by()`](../reference/gqlalchemy/query_builders/declarative_base.md#order_by) to
+You can use the methods [`return_()`][gqlalchemy.query_builders.declarative_base.DeclarativeBase.return_], [`limit()`][gqlalchemy.query_builders.declarative_base.DeclarativeBase.limit], [`skip()`][gqlalchemy.query_builders.declarative_base.DeclarativeBase.skip] and [`order_by()`][gqlalchemy.query_builders.declarative_base.DeclarativeBase.order_by] to
 construct queries that will return data from the database.
 
 ### Return all variables from a query
@@ -1145,7 +1145,7 @@ ORDER BY n.id ASC, n.name, n.last_name DESC, n.age ASCENDING, n.middle_name DESC
 
 ## Delete and remove objects
 
-You can use the methods [`delete()`](../reference/gqlalchemy/query_builders/declarative_base.md#delete) and [`remove()`](../reference/gqlalchemy/query_builders/declarative_base.md#remove) to construct queries that will
+You can use the methods [`delete()`][gqlalchemy.query_builders.declarative_base.DeclarativeBase.delete] and [`remove()`][gqlalchemy.query_builders.declarative_base.DeclarativeBase.remove] to construct queries that will
 remove nodes and relationships or properties and labels.
 
 ### Delete a node
@@ -1241,7 +1241,7 @@ MATCH (p:Person {name: 'Jane'}) REMOVE p.name, p.last_name;
 
 ## Call procedures
 
-You can use the methods [`call()`](../reference/gqlalchemy/query_builders/declarative_base.md#call) and [`yield_()`](../reference/gqlalchemy/query_builders/declarative_base.md#yield_) to construct queries that will
+You can use the methods [`call()`][gqlalchemy.query_builders.declarative_base.DeclarativeBase.call] and [`yield_()`][gqlalchemy.query_builders.declarative_base.DeclarativeBase.yield_] to construct queries that will
 call procedure and return results from them.
 
 ### Call procedure with no arguments
