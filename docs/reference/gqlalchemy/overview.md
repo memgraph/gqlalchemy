@@ -25,7 +25,6 @@ This are the topics covered in the GQLAlchemy Reference:
     - Graph Importer
     - Loaders
   - Translators
-    - DGL Translator
     - NX Translator
     - PyG Translator
     - Translator

@@ -39,7 +39,6 @@
             },
             {
               "items": [
-                "reference/gqlalchemy/transformations/translators/dgl_translator",
                 "reference/gqlalchemy/transformations/translators/nx_translator",
                 "reference/gqlalchemy/transformations/translators/pyg_translator",
                 "reference/gqlalchemy/transformations/translators/translator"
