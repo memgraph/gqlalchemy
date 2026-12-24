@@ -42,8 +42,8 @@ feature per commit).
 For setting up the project, starting Memgraph for the tests and running them,
 see [AGENTS.md](AGENTS.md).
 
-The **Build and Test** workflow runs on every pull request that isn't a draft,
-on every push to `main` and once a week. In order for a pull request to be
+The **Build and Test** workflow runs on every pull request that isn't a draft
+and on every push to `main`. In order for a pull request to be
 merged, it needs an approving review from a code owner and the tests need to
 pass.
 
