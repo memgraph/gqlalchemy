@@ -12,12 +12,31 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import pickle
+
 import mgclient
 import pytest
 
 from gqlalchemy.exceptions import (
     GQLAlchemyDatabaseError,
+    GQLAlchemyDatabaseMissingInFieldError,
+    GQLAlchemyDatabaseMissingInNodeClassError,
+    GQLAlchemyExtraKeywordArguments,
+    GQLAlchemyFileNotFoundError,
+    GQLAlchemyInstantiationError,
+    GQLAlchemyLiteralAndExpressionMissing,
+    GQLAlchemyMissingOrder,
+    GQLAlchemyOnDiskPropertyDatabaseNotDefinedError,
+    GQLAlchemyOperatorTypeError,
+    GQLAlchemyOrderByTypeError,
+    GQLAlchemyResultQueryTypeError,
+    GQLAlchemySubclassNotFoundWarning,
+    GQLAlchemyTimeoutError,
+    GQLAlchemyTooLargeTupleInResultQuery,
     GQLAlchemyTransientError,
+    GQLAlchemyWaitForConnectionError,
+    GQLAlchemyWaitForDockerError,
+    GQLAlchemyWaitForPortError,
     database_error_handler,
 )
 
@@ -55,3 +74,40 @@ def test_plain_exception_is_mapped_to_database_error():
     with pytest.raises(GQLAlchemyDatabaseError) as exc_info:
         boom()
     assert not isinstance(exc_info.value, GQLAlchemyTransientError)
+
+
+EXCEPTIONS_WITH_MESSAGE = [
+    GQLAlchemySubclassNotFoundWarning(["Person"], dict),
+    GQLAlchemyDatabaseMissingInFieldError("index", "name", "str"),
+    GQLAlchemyDatabaseMissingInNodeClassError(dict),
+    GQLAlchemyOnDiskPropertyDatabaseNotDefinedError(),
+    GQLAlchemyMissingOrder(),
+    GQLAlchemyOrderByTypeError(),
+    GQLAlchemyLiteralAndExpressionMissing("WHERE"),
+    GQLAlchemyExtraKeywordArguments("WHERE"),
+    GQLAlchemyTooLargeTupleInResultQuery("RETURN"),
+    GQLAlchemyResultQueryTypeError("RETURN"),
+    GQLAlchemyInstantiationError("Match"),
+    GQLAlchemyDatabaseError("syntax error"),
+    GQLAlchemyTransientError("instance briefly unreachable"),
+    GQLAlchemyOperatorTypeError("WHERE"),
+    GQLAlchemyTimeoutError("waited too long"),
+    GQLAlchemyWaitForPortError(7687, "localhost"),
+    GQLAlchemyWaitForDockerError(),
+    GQLAlchemyWaitForConnectionError(),
+    GQLAlchemyFileNotFoundError("/missing/file.csv"),
+]
+
+
+@pytest.mark.parametrize("exception", EXCEPTIONS_WITH_MESSAGE)
+def test_str_of_exception_is_its_message(exception):
+    assert exception.message
+    assert str(exception) == str(exception.message)
+
+
+@pytest.mark.parametrize("exception", EXCEPTIONS_WITH_MESSAGE)
+def test_exception_survives_pickle(exception):
+    restored = pickle.loads(pickle.dumps(exception))
+
+    assert type(restored) is type(exception)
+    assert str(restored) == str(exception)
