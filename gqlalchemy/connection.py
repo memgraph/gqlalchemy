@@ -12,6 +12,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+"""Connections to Memgraph (through pymgclient) and Neo4j (through the Neo4j Python driver)."""
+
 from abc import ABC, abstractmethod
 from typing import Any, Dict, Iterator, Optional
 
@@ -28,6 +30,20 @@ __all__ = ("Connection",)
 
 
 class Connection(ABC):
+    """Base class for database connections.
+
+    Database clients such as [`Memgraph`][gqlalchemy.vendors.memgraph.Memgraph] create and cache connections for you,
+    so you rarely need to create one yourself.
+
+    Args:
+        host: The host name or IP address of the database.
+        port: The Bolt port of the database.
+        username: The username to authenticate with.
+        password: The password to authenticate with.
+        encrypted: Whether to use an encrypted (SSL) connection.
+        client_name: The client name sent to the database when connecting.
+    """
+
     def __init__(
         self,
         host: str,
@@ -46,21 +62,56 @@ class Connection(ABC):
 
     @abstractmethod
     def execute(self, query: str, parameters: Dict[str, Any] = {}) -> None:
-        """Executes Cypher query without returning any results."""
+        """Executes a Cypher query without returning any results.
+
+        Args:
+            query: The Cypher query to execute.
+            parameters: The query parameters, referenced in the query as `$name`.
+        """
         pass
 
     @abstractmethod
     def execute_and_fetch(self, query: str, parameters: Dict[str, Any] = {}) -> Iterator[Dict[str, Any]]:
-        """Executes Cypher query and returns iterator of results."""
+        """Executes a Cypher query and returns an iterator over its results.
+
+        Args:
+            query: The Cypher query to execute.
+            parameters: The query parameters, referenced in the query as `$name`.
+
+        Returns:
+            An iterator of result rows, each a dictionary that maps column names to values.
+        """
         pass
 
     @abstractmethod
     def is_active(self) -> bool:
-        """Returns True if connection is active and can be used."""
+        """Returns `True` if the connection is active and can be used."""
         pass
 
 
 class MemgraphConnection(Connection):
+    """A connection to Memgraph through pymgclient.
+
+    The connection is opened when the object is created, and is retried for up to 5 seconds.
+
+    Args:
+        host: The host name or IP address of Memgraph, or of a cluster coordinator when `routing` is `True`.
+        port: The Bolt port of Memgraph (or of the coordinator).
+        username: The username to authenticate with.
+        password: The password to authenticate with.
+        encrypted: Whether to use an encrypted (SSL) connection.
+        client_name: The client name sent to Memgraph when connecting.
+        lazy: Whether to use pymgclient's lazy connection mode, in which results are pulled only when fetched.
+            Ignored when `routing` is `True`.
+        routing: Whether to treat `host` and `port` as a high-availability cluster coordinator and route the
+            connection to the data instance serving `access_mode`.
+        access_mode: With `routing`, the instance to connect to: `"WRITE"` (the main, the default) or `"READ"`
+            (a replica).
+
+    Raises:
+        GQLAlchemyWaitForConnectionError: If the connection can't be opened within the timeout.
+    """
+
     def __init__(
         self,
         host: str,
@@ -83,14 +134,35 @@ class MemgraphConnection(Connection):
 
     @database_error_handler
     def execute(self, query: str, parameters: Dict[str, Any] = {}) -> None:
-        """Executes Cypher query without returning any results."""
+        """Executes a Cypher query without returning any results.
+
+        Args:
+            query: The Cypher query to execute.
+            parameters: The query parameters, referenced in the query as `$name`.
+
+        Raises:
+            GQLAlchemyTransientError: If the query fails with a transient error.
+            GQLAlchemyDatabaseError: If the query fails with any other error.
+        """
         cursor = self._connection.cursor()
         cursor.execute(query, parameters)
         cursor.fetchall()
 
     @database_error_handler
     def execute_and_fetch(self, query: str, parameters: Dict[str, Any] = {}) -> Iterator[Dict[str, Any]]:
-        """Executes Cypher query and returns iterator of results."""
+        """Executes a Cypher query and returns an iterator over its results.
+
+        The query runs when you start iterating. Nodes, relationships and paths are converted to GQLAlchemy
+        [`Node`][gqlalchemy.models.Node], [`Relationship`][gqlalchemy.models.Relationship] and
+        [`Path`][gqlalchemy.models.Path] objects.
+
+        Args:
+            query: The Cypher query to execute.
+            parameters: The query parameters, referenced in the query as `$name`.
+
+        Returns:
+            An iterator of result rows, each a dictionary that maps column names to values.
+        """
         cursor = self._connection.cursor()
         cursor.execute(query, parameters)
         while True:
@@ -100,17 +172,17 @@ class MemgraphConnection(Connection):
             yield {dsc.name: _convert_memgraph_value(row[index]) for index, dsc in enumerate(cursor.description)}
 
     def is_active(self) -> bool:
-        """Returns True if connection is active and can be used."""
+        """Returns `True` if the connection is open and ready for a query."""
         return self._connection is not None and self._connection.status == mgclient.CONN_STATUS_READY
 
     @connection_handler
     def _create_connection(self) -> Connection:
         """Creates and returns a connection with Memgraph.
 
-        When ``routing`` is enabled the ``host``/``port`` are treated as a
+        When `routing` is enabled, `host` and `port` are treated as a
         cluster coordinator and the connection is routed to a data instance
-        serving ``access_mode`` (writes to the main, reads to a replica); see
-        pymgclient's ``connect(routing=True, ...)``.
+        serving `access_mode` (writes to the main, reads to a replica); see
+        pymgclient's `connect(routing=True, ...)`.
         """
         sslmode = mgclient.MG_SSLMODE_REQUIRE if self.encrypted else mgclient.MG_SSLMODE_DISABLE
         kwargs = dict(
@@ -134,10 +206,10 @@ class MemgraphConnection(Connection):
 
 
 class _RoutedTransaction:
-    """The object handed to an ``execute_read`` / ``execute_write`` work function.
+    """The object handed to an `execute_read` / `execute_write` work function.
 
     Wraps the pymgclient cursor of a managed transaction and exposes the same
-    ``execute`` / ``execute_and_fetch`` surface as ``class MemgraphConnection()``,
+    `execute` / `execute_and_fetch` methods as `MemgraphConnection`,
     converting rows to gqlalchemy values. The surrounding transaction is managed
     by the router (begun, committed and retried around the work), so the work
     must not commit or roll back itself.
@@ -194,6 +266,20 @@ def _convert_memgraph_value(value: Any) -> Any:
 
 
 class Neo4jConnection(Connection):
+    """A connection to Neo4j through the Neo4j Python driver.
+
+    Each query runs in its own driver session.
+
+    Args:
+        host: The host name or IP address of Neo4j.
+        port: The Bolt port of Neo4j.
+        username: The username to authenticate with.
+        password: The password to authenticate with.
+        encrypted: Whether to use an encrypted connection.
+        client_name: The client name. It isn't sent to Neo4j.
+        lazy: Stored on the connection, but not used.
+    """
+
     def __init__(
         self,
         host: str,
@@ -211,12 +297,29 @@ class Neo4jConnection(Connection):
         self._connection = self._create_connection()
 
     def execute(self, query: str, parameters: Dict[str, Any] = {}) -> None:
-        """Executes Cypher query without returning any results."""
+        """Executes a Cypher query without returning any results.
+
+        Args:
+            query: The Cypher query to execute.
+            parameters: The query parameters, referenced in the query as `$name`.
+        """
         with self._connection.session() as session:
             session.run(query, parameters)
 
     def execute_and_fetch(self, query: str, parameters: Dict[str, Any] = {}) -> Iterator[Dict[str, Any]]:
-        """Executes Cypher query and returns iterator of results."""
+        """Executes a Cypher query and returns an iterator over its results.
+
+        The query runs when you start iterating. Nodes, relationships and paths are converted to GQLAlchemy
+        [`Node`][gqlalchemy.models.Node], [`Relationship`][gqlalchemy.models.Relationship] and
+        [`Path`][gqlalchemy.models.Path] objects.
+
+        Args:
+            query: The Cypher query to execute.
+            parameters: The query parameters, referenced in the query as `$name`.
+
+        Returns:
+            An iterator of result rows, each a dictionary that maps column names to values.
+        """
         with self._connection.session() as session:
             results = session.run(query, parameters)
             columns = results.keys()
@@ -224,7 +327,7 @@ class Neo4jConnection(Connection):
                 yield {column: _convert_neo4j_value(result[column]) for column in columns}
 
     def is_active(self) -> bool:
-        """Returns True if connection is active and can be used."""
+        """Returns `True` if the connection's driver exists."""
         return self._connection is not None
 
     def _create_connection(self):
