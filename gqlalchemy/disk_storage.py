@@ -12,6 +12,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+"""On-disk storage for node and relationship properties defined with `Field(on_disk=True)`."""
+
 import sqlite3
 import contextlib
 from abc import ABC
@@ -19,40 +21,112 @@ from typing import Optional, List
 
 
 class OnDiskPropertyDatabase(ABC):
-    """An abstract class for implementing on-disk storage features with specific databases."""
+    """Base class for databases that store node and relationship properties on disk.
+
+    Attach one to a [`Memgraph`][gqlalchemy.vendors.memgraph.Memgraph] client with `Memgraph.init_disk_storage` to
+    store the properties defined with `Field(on_disk=True)` in it. The methods of this class do nothing; subclasses
+    implement them.
+    """
 
     def save_node_property(self, node_id: int, property_name: str, property_value: str) -> None:
-        """Saves a node property to an on disk database."""
+        """Saves a node property to the on-disk database.
+
+        Args:
+            node_id: The internal ID of the node.
+            property_name: The name of the property.
+            property_value: The value of the property.
+        """
         pass
 
     def load_node_property(self, node_id: int, property_name: str, property_value: str) -> Optional[str]:
-        """Loads a node property from an on disk database."""
+        """Loads a node property from the on-disk database.
+
+        Args:
+            node_id: The internal ID of the node.
+            property_name: The name of the property.
+            property_value: Unused.
+
+        Returns:
+            The value of the property, or `None` if it isn't stored.
+        """
         pass
 
     def delete_node_property(self, node_id: int, property_name: str, property_value: str) -> None:
-        """Deletes a node property from an on disk database."""
+        """Deletes a node property from the on-disk database.
+
+        Args:
+            node_id: The internal ID of the node.
+            property_name: The name of the property.
+            property_value: Unused.
+        """
         pass
 
     def save_relationship_property(self, relationship_id: int, property_name: str, property_value: str) -> None:
-        """Saves a relationship property to an on disk database."""
+        """Saves a relationship property to the on-disk database.
+
+        Args:
+            relationship_id: The internal ID of the relationship.
+            property_name: The name of the property.
+            property_value: The value of the property.
+        """
         pass
 
     def load_relationship_property(
         self, relationship_id: int, property_name: str, property_value: str
     ) -> Optional[str]:
-        """Loads a relationship property from an on disk database."""
+        """Loads a relationship property from the on-disk database.
+
+        Args:
+            relationship_id: The internal ID of the relationship.
+            property_name: The name of the property.
+            property_value: Unused.
+
+        Returns:
+            The value of the property, or `None` if it isn't stored.
+        """
         pass
 
     def delete_relationship_property(self, node_id: int, property_name: str, property_value: str) -> None:
-        """Deletes a node property from an on disk database."""
+        """Deletes a relationship property from the on-disk database.
+
+        Args:
+            node_id: The internal ID of the relationship.
+            property_name: The name of the property.
+            property_value: Unused.
+        """
         pass
 
     def drop_database(self) -> None:
-        """Deletes all entries from the on disk database."""
+        """Deletes all properties from the on-disk database."""
         pass
 
 
 class SQLitePropertyDatabase(OnDiskPropertyDatabase):
+    """An on-disk property database stored in an SQLite file.
+
+    Creates the `node_properties` and `relationship_properties` tables if they don't exist. Property values are
+    stored as text.
+
+    Args:
+        database_path: The path of the SQLite database file. It's created if it doesn't exist.
+        memgraph: A [`Memgraph`][gqlalchemy.vendors.memgraph.Memgraph] client to attach the database to with
+            `Memgraph.init_disk_storage`.
+
+    Example:
+        ```python
+        from typing import Optional
+
+        from gqlalchemy import Field, Memgraph, Node, SQLitePropertyDatabase
+
+        db = Memgraph()
+        SQLitePropertyDatabase("on_disk.db", db)
+
+        class User(Node):
+            id: int = Field(unique=True, db=db)
+            bio: Optional[str] = Field(default=None, on_disk=True)
+        ```
+    """
+
     def __init__(self, database_path: str, memgraph: "Memgraph" = None):  # noqa F821
         self.database_name = database_path
         self._create_node_property_table()
@@ -61,13 +135,13 @@ class SQLitePropertyDatabase(OnDiskPropertyDatabase):
             memgraph.init_disk_storage(self)
 
     def execute_query(self, query: str) -> List[str]:
-        """Executes an SQL query on the on disk property database.
+        """Executes an SQL query on the SQLite database and commits it.
 
         Args:
-            query: A string representing an SQL query.
+            query: The SQL query.
 
         Returns:
-            A list of strings representing the results of the query.
+            The rows of the result, as returned by `sqlite3`'s `fetchall` (a list of tuples).
         """
         with contextlib.closing(sqlite3.connect(self.database_name)) as conn:
             with conn:  # autocommit changes
@@ -98,17 +172,17 @@ class SQLitePropertyDatabase(OnDiskPropertyDatabase):
         )
 
     def drop_database(self) -> None:
-        """Deletes all properties in the database."""
+        """Deletes all node and relationship properties."""
         self.execute_query("DELETE FROM node_properties;")
         self.execute_query("DELETE FROM relationship_properties;")
 
     def save_node_property(self, node_id: int, property_name: str, property_value: str) -> None:
-        """Saves a node property to an on disk database.
+        """Saves a node property, replacing the stored value if there is one.
 
         Args:
-            node_id: An integer representing the internal id of the node.
-            property_name: A string representing the name of the property.
-            property_value: A string representing the value of the property.
+            node_id: The internal ID of the node.
+            property_name: The name of the property.
+            property_value: The value of the property.
         """
         self.execute_query(
             "INSERT INTO node_properties (node_id, property_name, property_value) "
@@ -118,14 +192,14 @@ class SQLitePropertyDatabase(OnDiskPropertyDatabase):
         )
 
     def load_node_property(self, node_id: int, property_name: str) -> Optional[str]:
-        """Loads a node property from an on disk database.
+        """Loads a node property.
 
         Args:
-            node_id: An integer representing the internal id of the node.
-            property_name: A string representing the name of the property.
+            node_id: The internal ID of the node.
+            property_name: The name of the property.
 
         Returns:
-            An optional string representing the property value.
+            The value of the property, or `None` if it isn't stored.
         """
         result = self.execute_query(
             "SELECT property_value "
@@ -143,23 +217,23 @@ class SQLitePropertyDatabase(OnDiskPropertyDatabase):
         return result[0][0]
 
     def delete_node_property(self, node_id: int, property_name: str) -> None:
-        """Deletes a node property from an on disk database.
+        """Deletes a node property.
 
         Args:
-            node_id: An integer representing the internal id of the node.
-            property_name: A string representing the name of the property.
+            node_id: The internal ID of the node.
+            property_name: The name of the property.
         """
         self.execute_query(
             f"DELETE FROM node_properties AS db WHERE db.node_id = {node_id} AND db.property_name = '{property_name}'"
         )
 
     def save_relationship_property(self, relationship_id: int, property_name: str, property_value: str) -> None:
-        """Saves a relationship property to an on disk database.
+        """Saves a relationship property, replacing the stored value if there is one.
 
         Args:
-            relationship_id: An integer representing the internal id of the relationship.
-            property_name: A string representing the name of the property.
-            property_value: A string representing the value of the property.
+            relationship_id: The internal ID of the relationship.
+            property_name: The name of the property.
+            property_value: The value of the property.
         """
         self.execute_query(
             "INSERT INTO relationship_properties (relationship_id, property_name, property_value) "
@@ -169,14 +243,14 @@ class SQLitePropertyDatabase(OnDiskPropertyDatabase):
         )
 
     def load_relationship_property(self, relationship_id: int, property_name: str) -> Optional[str]:
-        """Loads a relationship property from an on disk database.
+        """Loads a relationship property.
 
         Args:
-            relationship_id: An integer representing the internal id of the relationship.
-            property_name: A string representing the name of the property.
+            relationship_id: The internal ID of the relationship.
+            property_name: The name of the property.
 
         Returns:
-            An optional string representing the property value.
+            The value of the property, or `None` if it isn't stored.
         """
         result = self.execute_query(
             "SELECT property_value "
@@ -194,11 +268,11 @@ class SQLitePropertyDatabase(OnDiskPropertyDatabase):
         return result[0][0]
 
     def delete_relationship_property(self, relationship_id: int, property_name: str) -> None:
-        """Deletes a node property from an on disk database.
+        """Deletes a relationship property.
 
         Args:
-            relationship_id: An integer representing the internal id of the relationship.
-            property_name: A string representing the name of the property.
+            relationship_id: The internal ID of the relationship.
+            property_name: The name of the property.
         """
         self.execute_query(
             "DELETE "
