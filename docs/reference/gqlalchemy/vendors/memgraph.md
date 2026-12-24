@@ -333,7 +333,7 @@ Load power_bi stream query module.
 def get_storage_mode() -> str
 ```
 
-Returns the storage mode of the Memgraph instance.
+Returns the storage mode of the current database.
 
 #### set\_storage\_mode
 
@@ -378,7 +378,11 @@ Terminate transactions in the database.
 def get_storage_info() -> List[dict]
 ```
 
-Get detailed storage information about the database instance.
+Get detailed storage information about the instance and the current database.
+
+Since Memgraph 3.11, `SHOW STORAGE INFO` leaves out the rows that describe a single database.
+They are then read with `SHOW STORAGE INFO ON CURRENT DATABASE`. If both commands return a row
+with the same name, the instance-wide row is kept.
 
 **Returns**:
 

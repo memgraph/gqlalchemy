@@ -611,8 +611,8 @@ class Memgraph(DatabaseClient):
         return self.add_query_module(file_path=file_path, module_name=module_name)
 
     def get_storage_mode(self) -> str:
-        """Returns the storage mode of the Memgraph instance."""
-        result = self.execute_and_fetch("SHOW STORAGE INFO;")
+        """Returns the storage mode of the current database."""
+        result = self.get_storage_info()
         storage_mode_value = next((item["value"] for item in result if item["storage info"] == "storage_mode"), None)
         return MemgraphStorageMode(storage_mode_value).value
 
@@ -650,7 +650,11 @@ class Memgraph(DatabaseClient):
         return terminated_transactions
 
     def get_storage_info(self) -> List[dict]:
-        """Get detailed storage information about the database instance.
+        """Get detailed storage information about the instance and the current database.
+
+        Since Memgraph 3.11, `SHOW STORAGE INFO` leaves out the rows that describe a single database.
+        They are then read with `SHOW STORAGE INFO ON CURRENT DATABASE`. If both commands return a row
+        with the same name, the instance-wide row is kept.
 
         Returns:
             List[dict]: A list of dictionaries with 'storage info' and 'value' keys containing:
@@ -663,7 +667,13 @@ class Memgraph(DatabaseClient):
                 - memory_tracked: RAM allocated and tracked by Memgraph
                 - and other storage-related metrics
         """
-        return list(self.execute_and_fetch("SHOW STORAGE INFO;"))
+        instance_info = list(self.execute_and_fetch("SHOW STORAGE INFO;"))
+        instance_keys = {item["storage info"] for item in instance_info}
+        if "vertex_count" in instance_keys:
+            return instance_info
+
+        database_info = self.execute_and_fetch("SHOW STORAGE INFO ON CURRENT DATABASE;")
+        return [item for item in database_info if item["storage info"] not in instance_keys] + instance_info
 
     def get_build_info(self) -> List[dict]:
         """Get build information about the Memgraph instance.
