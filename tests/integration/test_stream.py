@@ -96,7 +96,7 @@ def test_kafka_stream_extended_cypher_list():
         batch_interval="9999",
         bootstrap_servers=["localhost:9092", "localhost:9093", "localhost:9094"],
     )
-    query = "CREATE KAFKA STREAM test_stream TOPICS topic TRANSFORM kafka_stream.transform CONSUMER_GROUP my_group BATCH_INTERVAL 9999 BOOTSTRAP_SERVERS 'localhost:9092', 'localhost:9093', 'localhost:9094';"
+    query = "CREATE KAFKA STREAM test_stream TOPICS topic TRANSFORM kafka_stream.transform CONSUMER_GROUP my_group BATCH_INTERVAL 9999 BOOTSTRAP_SERVERS 'localhost:9092,localhost:9093,localhost:9094';"
     assert kafka_stream.to_cypher() == query
 
 
@@ -107,7 +107,18 @@ def test_pulsar_stream_extended_cypher():
         transform="pulsar_stream.transform",
         batch_interval="9999",
         batch_size="99",
-        service_url="'127.0.0.1:6650'",
+        service_url="127.0.0.1:6650",
     )
     query = "CREATE PULSAR STREAM test_stream TOPICS topic TRANSFORM pulsar_stream.transform BATCH_INTERVAL 9999 BATCH_SIZE 99 SERVICE_URL '127.0.0.1:6650';"
+    assert pulsar_stream.to_cypher() == query
+
+
+def test_pulsar_stream_service_url_scheme_cypher():
+    pulsar_stream = MemgraphPulsarStream(
+        name="p",
+        topics=["t"],
+        transform="m.t",
+        service_url="pulsar://x:6650",
+    )
+    query = "CREATE PULSAR STREAM p TOPICS t TRANSFORM m.t SERVICE_URL 'pulsar://x:6650';"
     assert pulsar_stream.to_cypher() == query

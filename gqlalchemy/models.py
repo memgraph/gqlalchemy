@@ -506,10 +506,10 @@ class MemgraphKafkaStream(MemgraphStream):
             query += f" BATCH_SIZE {self.batch_size}"
         if self.bootstrap_servers is not None:
             if isinstance(self.bootstrap_servers, str):
-                servers_field = f"'{self.bootstrap_servers}'"
+                servers_field = self.bootstrap_servers
             else:
-                servers_field = str(self.bootstrap_servers)[1:-1]
-            query += f" BOOTSTRAP_SERVERS {servers_field}"
+                servers_field = ",".join(self.bootstrap_servers)
+            query += f" BOOTSTRAP_SERVERS '{servers_field}'"
         query += ";"
         return query
 
@@ -549,7 +549,7 @@ class MemgraphPulsarStream(MemgraphStream):
         if self.batch_size is not None:
             query += f" BATCH_SIZE {self.batch_size}"
         if self.service_url is not None:
-            query += f" SERVICE_URL {self.service_url}"
+            query += f" SERVICE_URL '{self.service_url}'"
         query += ";"
         return query
 
