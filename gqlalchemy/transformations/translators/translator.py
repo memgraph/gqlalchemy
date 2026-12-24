@@ -122,7 +122,7 @@ class Translator(ABC):
         return properties_ret
 
     def _parse_memgraph(self):
-        """Returns Memgraph's data parsed in a nice way to be used for creating DGL and PyG graphs."""
+        """Returns Memgraph's data parsed in a nice way to be used for creating PyG graphs."""
         mem_indexes: Dict[str, int] = defaultdict(int)  # track current counter for the node type
         node_features: Dict[str, Dict[str, List[int]]] = defaultdict(
             lambda: defaultdict(list)

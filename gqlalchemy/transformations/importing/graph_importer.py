@@ -13,7 +13,7 @@
 # limitations under the License.
 
 from gqlalchemy import Memgraph
-from gqlalchemy.transformations.graph_type import GraphType
+from gqlalchemy.transformations.graph_type import GraphType, raise_if_removed_graph_type
 from gqlalchemy.transformations.importing.importer import Importer
 
 from gqlalchemy.exceptions import raise_if_not_imported
@@ -23,11 +23,6 @@ import json
 import re
 from collections import defaultdict
 from typing import Any, Dict
-
-try:
-    from gqlalchemy.transformations.translators.dgl_translator import DGLTranslator
-except ModuleNotFoundError:
-    DGLTranslator = None
 
 from gqlalchemy.transformations.translators.nx_translator import NxTranslator
 
@@ -43,10 +38,10 @@ except ModuleNotFoundError:
 
 
 class GraphImporter(Importer):
-    """Imports dgl, pyg or networkx graph representations to Memgraph.
+    """Imports PyG or NetworkX graph representations to Memgraph.
     The following code will suffice for importing queries.
-    >>> importer = GraphImporter("dgl")
-    graph = DGLGraph(...)
+    >>> importer = GraphImporter("nx")
+    graph = nx.Graph(...)
     importer.translate(graph)  # queries are inserted in this step
     Args:
         graph_type: The type of the graph.
@@ -64,22 +59,20 @@ class GraphImporter(Importer):
         lazy: bool = mg_consts.MG_LAZY,
     ) -> None:
         super().__init__()
+        raise_if_removed_graph_type(graph_type)
         self.graph_type = graph_type.upper()
-        if self.graph_type == GraphType.DGL.name:
-            raise_if_not_imported(dependency=DGLTranslator, dependency_name="dgl")
-            self.translator = DGLTranslator(host, port, username, password, encrypted, client_name, lazy)
-        elif self.graph_type == GraphType.PYG.name:
+        if self.graph_type == GraphType.PYG.name:
             raise_if_not_imported(dependency=PyGTranslator, dependency_name="torch_geometric")
             self.translator = PyGTranslator(host, port, username, password, encrypted, client_name, lazy)
         elif self.graph_type == GraphType.NX.name:
             self.translator = NxTranslator(host, port, username, password, encrypted, client_name, lazy)
         else:
-            raise ValueError("Unknown import option. Currently supported options are: DGL, PyG and NetworkX.")
+            raise ValueError("Unknown import option. Currently supported options are: PyG and NetworkX.")
 
     def translate(self, graph) -> None:
         """Gets cypher queries using the underlying translator and then inserts all queries to Memgraph DB.
         Args:
-            graph: dgl, pytorch geometric, dot or nx graph instance.
+            graph: PyTorch Geometric or NetworkX graph instance.
         """
         memgraph = Memgraph()
         for query in self.translator.to_cypher_queries(graph):
