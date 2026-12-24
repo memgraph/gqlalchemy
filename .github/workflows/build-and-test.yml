@@ -132,33 +132,10 @@ jobs:
           echo "=== Neo4j logs ==="
           docker logs neo4j-test 2>&1 | tail -30 || true
 
-      - name: Install More Packages (Python <= 3.12)
-        if: ${{ matrix.python-version == '3.11' || matrix.python-version == '3.12' }}
+      - name: Install More Packages
         run: |
           ps aux | grep memgraph
-          EXTRAS="--extra arrow --extra dgl --extra docker --extra dot --extra tfgnn"
-          uv sync --locked $EXTRAS
-          # dgl and the PyG packages are not in uv.lock: their Linux wheels only
-          # come from their own find-links pages, built for torch 2.4. Install them
-          # with every other locked version as a constraint, so they can only
-          # replace torch (e.g. a newer scipy must not pull numpy 2 under TF 2.16).
-          CONSTRAINTS="${RUNNER_TEMP}/locked-constraints.txt"
-          uv export --locked --no-hashes --no-emit-project --no-header --no-annotate $EXTRAS \
-            | grep -v '^torch==' > "$CONSTRAINTS"
-          TORCH24_CPU="--extra-index-url https://download.pytorch.org/whl/cpu --index-strategy unsafe-best-match"
-          # dgl's host (data.dgl.ai) can be unreachable; if so, skip it: the DGL
-          # tests use pytest.importorskip and will be reported as skipped.
-          if ! uv pip install -c "$CONSTRAINTS" $TORCH24_CPU dgl==2.4.0 -f https://data.dgl.ai/wheels/torch-2.4/repo.html --no-build-isolation; then
-            echo "::warning::Could not install dgl from data.dgl.ai; DGL tests will be skipped."
-          fi
-          uv pip install -c "$CONSTRAINTS" $TORCH24_CPU 'torch==2.4.*' torch-scatter torch-sparse torch-cluster torch-spline-conv torch-geometric -f https://data.pyg.org/whl/torch-2.4.0+cpu.html --no-build-isolation
-
-      - name: Install More Packages (Python >= 3.13)
-        if: ${{ matrix.python-version == '3.13' || matrix.python-version == '3.14' }}
-        run: |
-          ps aux | grep memgraph
-          # Keep TensorFlow/TF-GNN stacks off for 3.13+.
-          uv sync --extra docker --extra dot --extra arrow
+          uv sync --locked --extra arrow --extra docker --extra dot --extra torch_pyg
 
       - name: Lint
         run: |
@@ -169,17 +146,9 @@ jobs:
         run: |
           uv build
 
-      - name: Run Tests (Python <= 3.12)
-        if: ${{ matrix.python-version == '3.11' || matrix.python-version == '3.12' }}
-        env:
-          TF_USE_LEGACY_KERAS: "1"
+      - name: Run Tests
         run: |
           uv run --no-sync pytest -vvv -m "not slow and not ubuntu and not docker"
-
-      - name: Run Tests (Python >= 3.13)
-        if: ${{ matrix.python-version == '3.13' || matrix.python-version == '3.14' }}
-        run: |
-          uv run --no-sync pytest -vvv -m "not slow and not ubuntu and not docker and not tfgnn"
 
       - name: Install built wheel for distributable test
         run: |
@@ -201,25 +170,13 @@ jobs:
           mkdir -p "${RUNNER_TEMP}/wheel-test/gqlalchemy/query_modules/push_streams"
           cp gqlalchemy/query_modules/push_streams/* "${RUNNER_TEMP}/wheel-test/gqlalchemy/query_modules/push_streams/"
 
-      - name: Test installed wheel (Python <= 3.12)
-        if: ${{ matrix.python-version == '3.11' || matrix.python-version == '3.12' }}
-        env:
-          TF_USE_LEGACY_KERAS: "1"
+      - name: Test installed wheel
         working-directory: ${{ runner.temp }}/wheel-test
         run: |
           source "${GITHUB_WORKSPACE}/.venv/bin/activate"
           # Skip test_packaging.py: it builds/inspects the source repo (reads
           # pyproject.toml from the repo root) and is covered by the source run.
           pytest tests --ignore=tests/test_packaging.py -o addopts='' -vvv -m "not slow and not ubuntu and not docker"
-
-      - name: Test installed wheel (Python >= 3.13)
-        if: ${{ matrix.python-version == '3.13' || matrix.python-version == '3.14' }}
-        working-directory: ${{ runner.temp }}/wheel-test
-        run: |
-          source "${GITHUB_WORKSPACE}/.venv/bin/activate"
-          # Skip test_packaging.py: it builds/inspects the source repo (reads
-          # pyproject.toml from the repo root) and is covered by the source run.
-          pytest tests --ignore=tests/test_packaging.py -o addopts='' -vvv -m "not slow and not ubuntu and not docker and not tfgnn"
 
       - name: Use the Upload Artifact GitHub Action
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -424,8 +381,6 @@ jobs:
           uv build
 
       - name: Test project
-        env:
-          TF_USE_LEGACY_KERAS: "1"
         run: |
           uv run --no-sync pytest -vvv -m "not slow and not ubuntu and not docker and not extras"
 

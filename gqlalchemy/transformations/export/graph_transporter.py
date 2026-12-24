@@ -15,13 +15,7 @@
 from gqlalchemy.exceptions import raise_if_not_imported
 import gqlalchemy.memgraph_constants as mg_consts
 from gqlalchemy.transformations.export.transporter import Transporter
-from gqlalchemy.transformations.graph_type import GraphType
-
-try:
-    from gqlalchemy.transformations.translators.dgl_translator import DGLTranslator
-except ModuleNotFoundError:
-    DGLTranslator = None
-
+from gqlalchemy.transformations.graph_type import GraphType, raise_if_removed_graph_type
 from gqlalchemy.transformations.translators.nx_translator import NxTranslator
 
 try:
@@ -29,15 +23,10 @@ try:
 except ModuleNotFoundError:
     PyGTranslator = None
 
-try:
-    from gqlalchemy.transformations.translators.tfgnn_translator import TFGNNTranslator
-except ModuleNotFoundError:
-    TFGNNTranslator = None
-
 
 class GraphTransporter(Transporter):
     """Here is a possible example for using this module:
-    >>> transporter = GraphTransporter("dgl")
+    >>> transporter = GraphTransporter("nx")
     graph = transporter.export()
     """
 
@@ -52,28 +41,23 @@ class GraphTransporter(Transporter):
         client_name: str = mg_consts.MG_CLIENT_NAME,
         lazy: bool = mg_consts.MG_LAZY,
     ) -> None:
-        """Initializes GraphTransporter. It is used for converting Memgraph graph to the specific graph type offered by some Python package (PyG, DGL, NX...)
+        """Initializes GraphTransporter. It is used for converting Memgraph graph to the specific graph type offered by some Python package (PyG or NetworkX).
         Here is a possible example for using this module:
-        >>> transporter = GraphTransporter("dgl")
+        >>> transporter = GraphTransporter("nx")
         graph = transporter.export()
         Args:
-            graph_type: dgl, pyg, nx or tfgnn
+            graph_type: pyg or nx
         """
         super().__init__()
+        raise_if_removed_graph_type(graph_type)
         self.graph_type = graph_type.upper()
-        if self.graph_type == GraphType.DGL.name:
-            raise_if_not_imported(dependency=DGLTranslator, dependency_name="dgl")
-            self.translator = DGLTranslator(host, port, username, password, encrypted, client_name, lazy)
-        elif self.graph_type == GraphType.PYG.name:
+        if self.graph_type == GraphType.PYG.name:
             raise_if_not_imported(dependency=PyGTranslator, dependency_name="torch_geometric")
             self.translator = PyGTranslator(host, port, username, password, encrypted, client_name, lazy)
         elif self.graph_type == GraphType.NX.name:
             self.translator = NxTranslator(host, port, username, password, encrypted, client_name, lazy)
-        elif self.graph_type == GraphType.TFGNN.name:
-            raise_if_not_imported(dependency=TFGNNTranslator, dependency_name="tensorflow-gnn")
-            self.translator = TFGNNTranslator(host, port, username, password, encrypted, client_name, lazy)
         else:
-            raise ValueError("Unknown export option. Currently supported are DGL, PyG, NetworkX and TFGNN.")
+            raise ValueError("Unknown export option. Currently supported options are: PyG and NetworkX.")
 
     def export(self):
         """Creates graph instance for the wanted export option."""

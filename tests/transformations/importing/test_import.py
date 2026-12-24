@@ -21,19 +21,9 @@ from gqlalchemy.transformations.importing.graph_importer import GraphImporter
 
 
 @pytest.mark.extras
-@pytest.mark.dgl
-def test_import_dgl():
-    DGLTranslator = pytest.importorskip("gqlalchemy.transformations.translators.dgl_translator.DGLTranslator")
-
-    importer = GraphImporter(graph_type="DGL")
-    assert isinstance(importer.translator, DGLTranslator)
-    importer.translate(None)  # it should fail safely no matter what
-
-
-@pytest.mark.extras
 @pytest.mark.pyg
 def test_import_pyg():
-    PyGTranslator = pytest.importorskip("gqlalchemy.transformations.translators.pyg_translator.PyGTranslator")
+    PyGTranslator = pytest.importorskip("gqlalchemy.transformations.translators.pyg_translator").PyGTranslator
 
     importer = GraphImporter(graph_type="pyG")
     assert isinstance(importer.translator, PyGTranslator)
@@ -46,6 +36,21 @@ def test_import_nx():
     importer = GraphImporter(graph_type="Nx")
     assert isinstance(importer.translator, NxTranslator)
     importer.translate(None)  # it should fail safely no matter what
+
+
+@pytest.mark.parametrize(
+    "graph_type, replacement",
+    [("DGL", "dgl.to_networkx"), ("dgl", "dgl.to_networkx"), ("TFGNN", "gnn.tf_import"), ("tfgnn", "gnn.tf_import")],
+)
+def test_import_removed_graph_type(graph_type, replacement):
+    with pytest.raises(ValueError, match="removed in GQLAlchemy 2.0") as exc_info:
+        GraphImporter(graph_type=graph_type)
+    assert replacement in str(exc_info.value)
+
+
+def test_import_unknown_graph_type():
+    with pytest.raises(ValueError, match="Unknown import option"):
+        GraphImporter(graph_type="unknown")
 
 
 def test_import_nx_normalize_dot_properties_json_key_collision():

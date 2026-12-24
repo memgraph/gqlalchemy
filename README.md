@@ -28,9 +28,7 @@ An Object Graph Mapper or OGM provides a developer-friendly workflow that allows
   ```
 
 > [!NOTE]
-> GQLAlchemy is tested on Python `3.11` through `3.14` in CI. Some optional extras
-> (for example TensorFlow/TF-GNN stacks) are available only for a subset of Python
-> versions due to upstream wheel availability.
+> GQLAlchemy is tested on Python `3.11` through `3.14` in CI.
 
 ### Install GQLAlchemy
 
@@ -47,18 +45,16 @@ additional import/export capabilities, use one of the following install options:
 
 ```bash
 pip install gqlalchemy[arrow] # Support for the CSV, Parquet, ORC and IPC/Feather/Arrow formats
-pip install gqlalchemy[dgl] # DGL support (also includes torch)
 pip install gqlalchemy[docker] # Docker support
+pip install gqlalchemy[dot] # DOT graph import support (pydot)
+pip install gqlalchemy[torch_pyg] # PyTorch Geometric support (also includes torch)
 
 pip install gqlalchemy[all] # All of the above
 ```
 
-If you intend to use GQLAlchemy with PyTorch Geometric support, that library must be installed manually:
+The PyG translator doesn't need PyTorch Geometric's optional compiled extensions (`torch-scatter`, `torch-sparse` and so on).
 
-```bash
-pip install gqlalchemy[torch_pyg] # prerequisite
-pip install torch-scatter torch-sparse torch-cluster torch-spline-conv torch-geometric -f https://data.pyg.org/whl/torch-1.13.0+cpu.html"
-```
+The DGL and TF-GNN translators and the `dgl` and `tfgnn` extras were removed in GQLAlchemy 2.0. See [Export data from Memgraph into Python graphs](https://memgraph.github.io/gqlalchemy/how-to-guides/translators/export-python-graphs/#dgl-and-tf-gnn-removed-in-20) for the replacements.
 
 If you are using the zsh terminal, surround `gqlalchemy[$extras]` with quotes:
 
@@ -84,22 +80,9 @@ what extras to install:
 uv sync # No extras
 
 uv sync --extra arrow # Support for the CSV, Parquet, ORC and IPC/Feather/Arrow formats
-uv sync --extra dgl # Installs torch (DGL must be installed separately, see below)
 uv sync --extra docker # Docker support
-uv sync --extra tfgnn # TFGNN support
-```
-
-The `dgl` and `torch_pyg` extras install PyTorch only. DGL and PyTorch Geometric wheels
-must be installed separately due to their custom package indexes:
-
-```bash
-# DGL
-uv sync --extra dgl
-uv pip install dgl -f https://data.dgl.ai/wheels/torch-2.4/repo.html
-
-# PyTorch Geometric
-uv sync --extra torch_pyg
-uv pip install torch-scatter torch-sparse torch-cluster torch-spline-conv torch-geometric -f https://data.pyg.org/whl/torch-2.4.0+cpu.html
+uv sync --extra dot # DOT graph import support (pydot)
+uv sync --extra torch_pyg # PyTorch Geometric support (also includes torch)
 ```
 
 To run the tests, make sure you have an [active Memgraph instance](https://memgraph.com/docs/getting-started), and execute one of the following commands:
@@ -114,9 +97,8 @@ If you’ve installed only certain extras, it’s also possible to run their ass
 
 ```bash
 uv run pytest . -k "arrow"
-uv run pytest . -k "dgl"
 uv run pytest . -k "docker"
-uv run pytest . -k "tfgnn"
+uv run pytest . -k "pyg"
 ```
 
 ## Development (how to build)

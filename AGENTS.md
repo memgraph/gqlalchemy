@@ -12,7 +12,7 @@ Notes for coding agents (and humans) working on GQLAlchemy, a Python OGM and que
   uv sync --extra arrow --extra docker --extra dot     # the extras most tests need
   ```
 
-  Other extras: `tfgnn` (Python 3.11 and 3.12 only), `dgl`, `torch_pyg`, `all`. CI installs DGL and PyG from their own wheel indexes; see `.github/workflows/build-and-test.yml`.
+  Other extras: `torch_pyg` (PyTorch and PyTorch Geometric, needed for the `pyg` tests), `all`. CI installs `--extra arrow --extra docker --extra dot --extra torch_pyg`; see `.github/workflows/build-and-test.yml`.
 - After changing dependencies in `pyproject.toml`, run `uv lock` and commit `uv.lock`.
 
 ## Run Memgraph for the tests
@@ -41,7 +41,7 @@ uv run pytest tests/memgraph tests/query_builders -m "not slow and not ubuntu an
 ```
 
 - `pytest.ini` adds coverage to every run. Add `-o addopts=''` to skip it while iterating.
-- Markers (`pytest.ini`): `slow`, `ubuntu` (starts a local Memgraph binary with sudo), `docker` (starts its own Memgraph containers), `extras`, `arrow`, `pyg`, `dgl`, `tfgnn` (Python 3.12 or older, set `TF_USE_LEGACY_KERAS=1`), `routing`.
+- Markers (`pytest.ini`): `slow`, `ubuntu` (starts a local Memgraph binary with sudo), `docker` (starts its own Memgraph containers), `extras`, `arrow`, `pyg`, `routing`.
 - The `routing` tests need a Memgraph high-availability cluster (`scripts/ha_cluster.sh start`, Enterprise license required) and skip themselves without one.
 
 ## Code style

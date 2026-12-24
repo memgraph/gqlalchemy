@@ -5,7 +5,7 @@ You can import data in the following formats:
 - [**CSV**](#csv)
 - [**JSON**](#json)
 - [**Parquet, ORC or IPC/Feather/Arrow**](#parquet-orc-or-ipcfeatherarrow)
-- [**Python graphs - NetworkX, PyG or DGL graph**](#python-graphs---networkx-pyg-or-dgl-graph)
+- [**Python graphs - NetworkX or PyG graph**](#python-graphs-networkx-or-pyg-graph)
 - [**Kafka, RedPanda or Pulsar data stream**](#kafka-redpanda-or-pulsar-data-stream)
 
 Besides that, you can create data directly from code using the [**object graph mapper**](how-to-guides/ogm.md) or [**query builder**](how-to-guides/query-builder.md).
@@ -30,9 +30,9 @@ To import Parquet, ORC or IPC/Feather/Arrow file into Memgraph via GQLAlchemy, [
 !!! note 
     If you want to read from a file system not currently supported by GQLAlchemy, or use a file type currently not readable, you can implement your own by [making a custom file system importer](how-to-guides/loaders/make-a-custom-file-system-importer.md).
 
-## Python graphs - NetworkX, PyG or DGL graph
+## Python graphs - NetworkX or PyG graph
 
-To import NetworkX, PyG or DGL graph into Memgraph via GQLAlchemy, [transform the source graph into Memgraph graph](how-to-guides/translators/import-python-graphs.md).
+To import NetworkX or PyG graph into Memgraph via GQLAlchemy, [transform the source graph into Memgraph graph](how-to-guides/translators/import-python-graphs.md).
 DOT files and DOT strings are also supported through the NetworkX importer (`GraphImporter(graph_type="NX")`) with `translate_dot_file(...)` and `translate_dot_data(...)`.
 
 ## Kafka, RedPanda or Pulsar data stream

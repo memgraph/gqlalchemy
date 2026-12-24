@@ -212,8 +212,5 @@ class TestUvOptionalExtras:
     def test_extra_docker(self, tmp_path):
         _make_venv_and_install_extra(tmp_path, "docker", "import docker; print('OK')")
 
-    def test_extra_dgl(self, tmp_path):
-        _make_venv_and_install_extra(tmp_path, "dgl", "import torch; print('OK')")
-
     def test_extra_torch_pyg(self, tmp_path):
-        _make_venv_and_install_extra(tmp_path, "torch_pyg", "import torch; print('OK')")
+        _make_venv_and_install_extra(tmp_path, "torch_pyg", "import torch, torch_geometric; print('OK')")
