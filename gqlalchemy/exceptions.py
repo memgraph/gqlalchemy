@@ -105,7 +105,11 @@ class QueryClause(Enum):
 class GQLAlchemyWarning(Warning):
     """Base class for all warnings issued by GQLAlchemy."""
 
-    pass
+    def __str__(self) -> str:
+        """Return the `message` attribute if the instance has one, else the default text."""
+        if hasattr(self, "message"):
+            return str(self.message)
+        return super().__str__()
 
 
 class GQLAlchemySubclassNotFoundWarning(GQLAlchemyWarning):
@@ -125,7 +129,11 @@ class GQLAlchemySubclassNotFoundWarning(GQLAlchemyWarning):
 class GQLAlchemyError(Exception):
     """Base class for all errors raised by GQLAlchemy."""
 
-    pass
+    def __str__(self) -> str:
+        """Return the `message` attribute if the instance has one, else the default text."""
+        if hasattr(self, "message"):
+            return str(self.message)
+        return super().__str__()
 
 
 class GQLAlchemyUniquenessConstraintError(GQLAlchemyError):
@@ -311,7 +319,6 @@ class GQLAlchemyFileNotFoundError(GQLAlchemyError):
     """
 
     def __init__(self, path):
-        super().__init__()
         self.message = FILE_NOT_FOUND.format(path=path)
 
 
