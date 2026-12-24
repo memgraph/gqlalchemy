@@ -525,17 +525,17 @@ class GraphObject(BaseModel):
 
         if value is None:
             return "Null"
-        elif value_type == bool:
+        elif value_type is bool:
             return repr(value)
-        elif value_type == int:
+        elif value_type is int:
             return repr(value)
-        elif value_type == float:
+        elif value_type is float:
             return repr(value)
         elif isinstance(value, str):
             return json.dumps(value)
         elif isinstance(value, list):
             return "[" + ", ".join(self.escape_value(val) for val in value) + "]"
-        elif value_type == dict:
+        elif value_type is dict:
             return "{" + ", ".join(f"{key}: {self.escape_value(val)}" for key, val in value.items()) + "}"
 
         if isinstance(value, datetime):
