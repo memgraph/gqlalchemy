@@ -118,7 +118,7 @@ venv.bak/
 # Rope project settings
 .ropeproject
 
-# mkdocs documentation
+# Zensical docs build output
 /site
 
 # mypy
