@@ -12,11 +12,48 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-from gqlalchemy import Memgraph
-from gqlalchemy.graph_algorithms.query_builder import MemgraphQueryBuilder
-from gqlalchemy.query_builders.memgraph_query_builder import QueryBuilder
+import inspect
 
 import pytest
+
+from gqlalchemy import Memgraph
+from gqlalchemy.graph_algorithms.query_builder import MageQueryBuilder, MemgraphQueryBuilder
+from gqlalchemy.query_builders.memgraph_query_builder import QueryBuilder
+from gqlalchemy.utilities import CypherVariable
+
+PROCEDURE_WRAPPERS = [
+    pytest.param(builder, name, id=f"{builder.__name__}.{name}")
+    for builder in (MemgraphQueryBuilder, MageQueryBuilder)
+    for name, member in vars(builder).items()
+    if inspect.isfunction(member) and not name.startswith("_")
+]
+
+
+@pytest.mark.parametrize("builder, name", PROCEDURE_WRAPPERS)
+def test_procedure_wrapper_calls_its_procedure(builder, name):
+    """Every wrapper calls the procedure it is named after and converts each argument to a Cypher value."""
+    parameters = list(inspect.signature(getattr(builder, name)).parameters)[1:]
+
+    query = getattr(builder(), name)(*parameters).construct_query()
+
+    procedure, _, arguments = query.strip().removeprefix("CALL ").removesuffix(";").strip().partition("(")
+    assert procedure.replace(".", "_") == name
+    assert arguments == ", ".join(f'"{parameter}"' for parameter in parameters) + ")"
+
+
+@pytest.mark.parametrize(
+    "query_builder, expected",
+    [
+        (MageQueryBuilder().mg_kafka_stream_info("my_stream"), 'CALL mg.kafka_stream_info("my_stream")'),
+        (MageQueryBuilder().meta_util_schema(False), "CALL meta_util.schema(False)"),
+        (MemgraphQueryBuilder().nxalg_ancestors(CypherVariable("n")), "CALL nxalg.ancestors(n)"),
+        (MemgraphQueryBuilder().graph_analyzer_analyze(["nodes"]), 'CALL graph_analyzer.analyze(["nodes"])'),
+        (MemgraphQueryBuilder().nxalg_wiener_index(), "CALL nxalg.wiener_index(null)"),
+    ],
+)
+def test_procedure_wrapper_single_argument(query_builder, expected):
+    """A single argument is converted like the arguments of the wrappers that take several."""
+    assert query_builder.construct_query().strip().removesuffix(";").strip() == expected
 
 
 @pytest.mark.skip(reason="we are not keeping signatures up to date.")
