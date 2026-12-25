@@ -134,11 +134,11 @@ class MemgraphInstance(ABC):
         self,
         host: str = WILDCARD_ADDRESS,
         port: int = MEMGRAPH_DEFAULT_PORT,
-        config: Dict[str, Union[str, int, bool]] = dict(),
+        config: Dict[str, Union[str, int, bool]] | None = None,
     ) -> None:
         self.host = host
         self.port = port
-        self.config = config
+        self.config = dict(config) if config is not None else {}
         self.proc_mg = None
         self.config[MEMGRAPH_CONFIG_BOLT_PORT] = self.port
         self.config[MEMGRAPH_CONFIG_BOLT_ADDRESS] = self.host
@@ -148,7 +148,8 @@ class MemgraphInstance(ABC):
     def memgraph(self) -> Memgraph:
         """The [`Memgraph`][gqlalchemy.vendors.memgraph.Memgraph] client for this instance, created on first use."""
         if self._memgraph is None:
-            self._memgraph = Memgraph(self.host, self.port)
+            host = LOOPBACK_ADDRESS if self.host == WILDCARD_ADDRESS else self.host
+            self._memgraph = Memgraph(host, self.port)
 
         return self._memgraph
 
@@ -253,7 +254,8 @@ class MemgraphInstanceBinary(MemgraphInstance):
             args_mg = f"runuser -l {self.user} -c '{args_mg}'"
 
         self.proc_mg = subprocess.Popen(args_mg, shell=True)
-        wait_for_port(self.host, self.port)
+        host = LOOPBACK_ADDRESS if self.host == WILDCARD_ADDRESS else self.host
+        wait_for_port(host, self.port)
 
     def _stop_instance(self) -> None:
         procs = set()

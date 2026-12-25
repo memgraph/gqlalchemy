@@ -20,12 +20,56 @@ from gqlalchemy.exceptions import (
     GQLAlchemyWaitForPortError,
     GQLAlchemyWaitForDockerError,
 )
+from gqlalchemy import instance_runner
 from gqlalchemy.instance_runner import (
     DockerImage,
     MemgraphInstanceBinary,
     wait_for_port,
     wait_for_docker_container,
 )
+
+
+def test_instances_have_independent_configs():
+    first = MemgraphInstanceBinary(port=7690)
+    second = MemgraphInstanceBinary(port=7691)
+
+    assert first.config["--bolt-port"] == 7690
+    assert second.config["--bolt-port"] == 7691
+
+
+def test_instance_does_not_mutate_passed_config():
+    config = {"--log-level": "TRACE"}
+
+    instance = MemgraphInstanceBinary(port=7690, config=config)
+
+    assert config == {"--log-level": "TRACE"}
+    assert instance.config == {"--log-level": "TRACE", "--bolt-port": 7690, "--bolt-address": "0.0.0.0"}
+
+
+@pytest.mark.parametrize("host, expected_host", [("0.0.0.0", "127.0.0.1"), ("192.0.2.1", "192.0.2.1")])
+@pytest.mark.parametrize("access", ["property", "connect"])
+def test_instance_connects_to_destination_host(monkeypatch, host, expected_host, access):
+    monkeypatch.setattr(instance_runner, "Memgraph", lambda host, port: (host, port))
+    instance = MemgraphInstanceBinary(host=host, port=7690)
+    if access == "connect":
+        monkeypatch.setattr(instance, "is_running", lambda: True)
+        connection = instance.connect()
+    else:
+        connection = instance.memgraph
+
+    assert connection == (expected_host, 7690)
+
+
+@pytest.mark.parametrize("host, expected_host", [("0.0.0.0", "127.0.0.1"), ("192.0.2.1", "192.0.2.1")])
+def test_binary_start_waits_on_destination_host(monkeypatch, host, expected_host):
+    monkeypatch.setattr(instance_runner.subprocess, "Popen", lambda *args, **kwargs: None)
+    ready_checks = []
+    monkeypatch.setattr(instance_runner, "wait_for_port", lambda host, port: ready_checks.append((host, port)))
+    instance = MemgraphInstanceBinary(host=host, port=7690)
+
+    instance._start_instance()
+
+    assert ready_checks == [(expected_host, 7690)]
 
 
 def test_wait_for_port():
