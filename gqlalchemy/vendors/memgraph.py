@@ -213,7 +213,7 @@ class Memgraph(DatabaseClient):
         self._retry_backoff = retry_backoff
         self._retry_backoff_cap = retry_backoff_cap
         self._router = None
-        self._on_disk_db = None
+        self.on_disk_db = None
 
     @staticmethod
     def _convert_index_type(index_type: str) -> str:
@@ -579,10 +579,8 @@ class Memgraph(DatabaseClient):
         Raises:
             GQLAlchemyUniquenessConstraintError: If the node's unique fields match more than one node.
             GQLAlchemyOnDiskPropertyDatabaseNotDefinedError: If the node has an on-disk property set and no on-disk
-                property database is attached.
-                The client raises it after [`remove_on_disk_storage`][gqlalchemy.vendors.memgraph.Memgraph.remove_on_disk_storage].
-                If [`init_disk_storage`][gqlalchemy.vendors.memgraph.Memgraph.init_disk_storage] was never called, it raises
-                `AttributeError` instead.
+                property database is attached with
+                [`init_disk_storage`][gqlalchemy.vendors.memgraph.Memgraph.init_disk_storage].
         """
         result = None
         if node._id is not None:
@@ -634,10 +632,8 @@ class Memgraph(DatabaseClient):
         Raises:
             GQLAlchemyError: If no matching node or more than one matching node is found.
             GQLAlchemyOnDiskPropertyDatabaseNotDefinedError: If the node has on-disk properties and no on-disk
-                property database is attached.
-                The client raises it after [`remove_on_disk_storage`][gqlalchemy.vendors.memgraph.Memgraph.remove_on_disk_storage].
-                If [`init_disk_storage`][gqlalchemy.vendors.memgraph.Memgraph.init_disk_storage] was never called, it raises
-                `AttributeError` instead.
+                property database is attached with
+                [`init_disk_storage`][gqlalchemy.vendors.memgraph.Memgraph.init_disk_storage].
         """
         if node._id is not None:
             result = self.load_node_with_id(node)
@@ -685,10 +681,8 @@ class Memgraph(DatabaseClient):
             GQLAlchemyError: If no matching relationship or more than one matching relationship is found, or if
                 neither the id nor the start and end node ids are set.
             GQLAlchemyOnDiskPropertyDatabaseNotDefinedError: If the relationship has on-disk properties and no
-                on-disk property database is attached.
-                The client raises it after [`remove_on_disk_storage`][gqlalchemy.vendors.memgraph.Memgraph.remove_on_disk_storage].
-                If [`init_disk_storage`][gqlalchemy.vendors.memgraph.Memgraph.init_disk_storage] was never called, it raises
-                `AttributeError` instead.
+                on-disk property database is attached with
+                [`init_disk_storage`][gqlalchemy.vendors.memgraph.Memgraph.init_disk_storage].
         """
         if relationship._id is not None:
             result = self.load_relationship_with_id(relationship)
@@ -736,10 +730,8 @@ class Memgraph(DatabaseClient):
         Raises:
             GQLAlchemyError: If neither the id nor the start and end node ids are set.
             GQLAlchemyOnDiskPropertyDatabaseNotDefinedError: If the relationship has an on-disk property set and no
-                on-disk property database is attached.
-                The client raises it after [`remove_on_disk_storage`][gqlalchemy.vendors.memgraph.Memgraph.remove_on_disk_storage].
-                If [`init_disk_storage`][gqlalchemy.vendors.memgraph.Memgraph.init_disk_storage] was never called, it raises
-                `AttributeError` instead.
+                on-disk property database is attached with
+                [`init_disk_storage`][gqlalchemy.vendors.memgraph.Memgraph.init_disk_storage].
         """
         if relationship._id is not None:
             result = self.save_relationship_with_id(relationship)
