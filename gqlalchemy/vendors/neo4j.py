@@ -50,7 +50,6 @@ class Neo4jConstants:
     LABEL = "labelsOrTypes"
     PROPERTY = "property"
     PROPERTIES = "properties"
-    UNIQUE = "unique"
     LOOKUP = "LOOKUP"
     TYPE = "type"
     UNIQUE = "UNIQUE"
