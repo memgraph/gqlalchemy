@@ -537,20 +537,6 @@ class Memgraph(DatabaseClient):
         for trigger in self.get_triggers():
             self.drop_trigger(trigger)
 
-    def _new_connection(self) -> Connection:
-        """Creates new Memgraph connection."""
-        args = dict(
-            host=self._host,
-            port=self._port,
-            username=self._username,
-            password=self._password,
-            encrypted=self._encrypted,
-            client_name=self._client_name,
-            routing=self._routing,
-            access_mode=self._access_mode,
-        )
-        return MemgraphConnection(**args)
-
     def init_disk_storage(self, on_disk_db: OnDiskPropertyDatabase) -> None:
         """Attaches an on-disk property database to the client.
 
