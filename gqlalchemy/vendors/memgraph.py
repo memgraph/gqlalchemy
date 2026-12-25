@@ -61,7 +61,7 @@ class MemgraphTransaction:
     """
 
     def __init__(self, username: str, transaction_id: str, query: list, metadata: dict):
-        self.username = (username,)
+        self.username = username
         self.transaction_id = transaction_id
         self.query = query
         self.metadata = metadata
