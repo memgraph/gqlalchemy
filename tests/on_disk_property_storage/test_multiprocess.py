@@ -18,9 +18,7 @@ import random
 import traceback
 from typing import Optional
 
-import mgclient
-
-from gqlalchemy import Field, GQLAlchemyError, Memgraph, Node, SQLitePropertyDatabase
+from gqlalchemy import Field, GQLAlchemyDatabaseError, GQLAlchemyError, Memgraph, Node, SQLitePropertyDatabase
 
 
 db = Memgraph()
@@ -70,7 +68,7 @@ def _create_n_user_objects(n: int) -> None:
         try:
             user1 = User(id=id_, huge_string=huge_string).save(db)
             assert user1.huge_string == huge_string
-        except mgclient.DatabaseError:  # Memgraph collision happened
+        except GQLAlchemyDatabaseError:  # Memgraph collision happened
             continue
         except GQLAlchemyError as e:
             print("Error when saving a node.")
@@ -81,7 +79,7 @@ def _create_n_user_objects(n: int) -> None:
         try:
             user2 = User(id=id_).load(db)
             assert user2.huge_string == huge_string
-        except mgclient.DatabaseError:  # Memgraph collision happened
+        except GQLAlchemyDatabaseError:  # Memgraph collision happened
             continue
         except GQLAlchemyError as e:
             print("Error in loading a node.")
