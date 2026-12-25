@@ -31,6 +31,9 @@ class MemgraphQueryBuilder(QueryBuilder):
     with any other `call()`. The procedures are documented in the Memgraph docs at
     https://memgraph.com/docs/advanced-algorithms/available-algorithms.
 
+    The arguments are converted to Cypher values, so a string becomes a quoted Cypher string. To pass a variable of
+    the query, such as a matched node, wrap its name in [`CypherVariable`][gqlalchemy.utilities.CypherVariable].
+
     This class isn't the `MemgraphQueryBuilder` importable from `gqlalchemy`, which is an alias of
     `QueryBuilder`. Import it from `gqlalchemy.graph_algorithms.query_builder`.
 
@@ -47,22 +50,40 @@ class MemgraphQueryBuilder(QueryBuilder):
         MemgraphQueryBuilder().mg_procedures().yield_().return_().execute()
         # CALL mg.procedures() YIELD * RETURN *
         ```
+
+        Get the ancestors of a matched node:
+
+        ```python
+        from gqlalchemy.utilities import CypherVariable
+
+        (
+            MemgraphQueryBuilder()
+            .match()
+            .node(labels="Person", variable="n")
+            .with_("n")
+            .nxalg_ancestors(CypherVariable("n"))
+            .yield_()
+            .return_()
+            .execute()
+        )
+        # MATCH (n:Person) WITH n CALL nxalg.ancestors(n) YIELD * RETURN *
+        ```
     """
 
     def __init__(self, connection: Optional[Union[Connection, Memgraph]] = None):
         super().__init__(connection)
 
     def example_c_procedure(self, required_arg: Any, optional_arg=None) -> DeclarativeBase:
-        """Calls the `example.procedure` procedure."""
-        return self.call("example.procedure", (required_arg, optional_arg))
+        """Calls the `example_c.procedure` procedure."""
+        return self.call("example_c.procedure", (required_arg, optional_arg))
 
     def example_c_write_procedure(self, required_arg: str) -> DeclarativeBase:
-        """Calls the `example.write_procedure` procedure."""
-        return self.call("example.write_procedure", (required_arg))
+        """Calls the `example_c.write_procedure` procedure."""
+        return self.call("example_c.write_procedure", (required_arg,))
 
     def graph_analyzer_analyze(self, analyses: Optional[List[str]] = None) -> DeclarativeBase:
         """Calls the `graph_analyzer.analyze` procedure."""
-        return self.call("graph_analyzer.analyze", (analyses))
+        return self.call("graph_analyzer.analyze", (analyses,))
 
     def graph_analyzer_analyze_subgraph(
         self, vertices: List[Any], edges: List[Any], analyses: Optional[List[str]] = None
@@ -80,7 +101,7 @@ class MemgraphQueryBuilder(QueryBuilder):
 
     def mg_delete_module_file(self, path: str) -> DeclarativeBase:
         """Calls the `mg.delete_module_file` procedure."""
-        return self.call("mg.delete_module_file", (path))
+        return self.call("mg.delete_module_file", (path,))
 
     def mg_functions(self) -> DeclarativeBase:
         """Calls the `mg.functions` procedure."""
@@ -88,7 +109,7 @@ class MemgraphQueryBuilder(QueryBuilder):
 
     def mg_get_module_file(self, path: str) -> DeclarativeBase:
         """Calls the `mg.get_module_file` procedure."""
-        return self.call("mg.get_module_file", (path))
+        return self.call("mg.get_module_file", (path,))
 
     def mg_get_module_files(self, is_editable: bool, path: str) -> DeclarativeBase:
         """Calls the `mg.get_module_files` procedure."""
@@ -100,11 +121,11 @@ class MemgraphQueryBuilder(QueryBuilder):
 
     def mg_kafka_stream_info(self, stream_name: str) -> DeclarativeBase:
         """Calls the `mg.kafka_stream_info` procedure."""
-        return self.call("mg.kafka_stream_info", (stream_name))
+        return self.call("mg.kafka_stream_info", (stream_name,))
 
     def mg_load(self, module_name: str) -> DeclarativeBase:
         """Calls the `mg.load` procedure."""
-        return self.call("mg.load", (module_name))
+        return self.call("mg.load", (module_name,))
 
     def mg_load_all(self) -> DeclarativeBase:
         """Calls the `mg.load_all` procedure."""
@@ -115,8 +136,8 @@ class MemgraphQueryBuilder(QueryBuilder):
         return self.call("mg.procedures")
 
     def mg_pulsar_stream_info(self, stream_name: str) -> DeclarativeBase:
-        """Calls the `mg.procedures` procedure."""
-        return self.call("mg.procedures", (stream_name))
+        """Calls the `mg.pulsar_stream_info` procedure."""
+        return self.call("mg.pulsar_stream_info", (stream_name,))
 
     def mg_transformations(self) -> DeclarativeBase:
         """Calls the `mg.transformations` procedure."""
@@ -137,8 +158,8 @@ class MemgraphQueryBuilder(QueryBuilder):
         return self.call("nxalg.all_simple_paths", (source, target, cutoff))
 
     def nxalg_ancestors(self, source: Any) -> DeclarativeBase:
-        """Calls the `nxalg.all_simple_paths` procedure."""
-        return self.call("nxalg.all_simple_paths", (source))
+        """Calls the `nxalg.ancestors` procedure."""
+        return self.call("nxalg.ancestors", (source,))
 
     def nxalg_betweenness_centrality(
         self,
@@ -173,7 +194,7 @@ class MemgraphQueryBuilder(QueryBuilder):
 
     def nxalg_bridges(self, root: Any) -> DeclarativeBase:
         """Calls the `nxalg.bridges` procedure."""
-        return self.call("nxalg.bridges", (root))
+        return self.call("nxalg.bridges", (root,))
 
     def nxalg_center(self) -> DeclarativeBase:
         """Calls the `nxalg.center` procedure."""
@@ -181,7 +202,7 @@ class MemgraphQueryBuilder(QueryBuilder):
 
     def nxalg_chain_decomposition(self, root: Any) -> DeclarativeBase:
         """Calls the `nxalg.chain_decomposition` procedure."""
-        return self.call("nxalg.chain_decomposition", (root))
+        return self.call("nxalg.chain_decomposition", (root,))
 
     def nxalg_check_planarity(self) -> DeclarativeBase:
         """Calls the `nxalg.check_planarity` procedure."""
@@ -207,7 +228,7 @@ class MemgraphQueryBuilder(QueryBuilder):
 
     def nxalg_descendants(self, source: Any) -> DeclarativeBase:
         """Calls the `nxalg.descendants` procedure."""
-        return self.call("nxalg.descendants", (source))
+        return self.call("nxalg.descendants", (source,))
 
     def nxalg_dfs_postorder_nodes(self, source: Any, depth_limit: Optional[int] = None) -> DeclarativeBase:
         """Calls the `nxalg.dfs_postorder_nodes` procedure."""
@@ -235,11 +256,11 @@ class MemgraphQueryBuilder(QueryBuilder):
 
     def nxalg_dominance_frontiers(self, start: Any) -> DeclarativeBase:
         """Calls the `nxalg.dominance_frontiers` procedure."""
-        return self.call("nxalg.dominance_frontiers", (start))
+        return self.call("nxalg.dominance_frontiers", (start,))
 
     def nxalg_dominating_set(self, start: Any) -> DeclarativeBase:
-        """Calls the `nxalg.dominance_frontiers` procedure."""
-        return self.call("nxalg.dominance_frontiers", (start))
+        """Calls the `nxalg.dominating_set` procedure."""
+        return self.call("nxalg.dominating_set", (start,))
 
     def nxalg_edge_bfs(self, source: Optional[Any], orientation: Optional[str] = None) -> DeclarativeBase:
         """Calls the `nxalg.edge_bfs` procedure."""
@@ -261,7 +282,7 @@ class MemgraphQueryBuilder(QueryBuilder):
 
     def nxalg_flow_hierarchy(self, weight: Optional[str] = None) -> DeclarativeBase:
         """Calls the `nxalg.flow_hierarchy` procedure."""
-        return self.call("nxalg.flow_hierarchy", (weight))
+        return self.call("nxalg.flow_hierarchy", (weight,))
 
     def nxalg_global_efficiency(self) -> DeclarativeBase:
         """Calls the `nxalg.global_efficiency` procedure."""
@@ -281,7 +302,7 @@ class MemgraphQueryBuilder(QueryBuilder):
 
     def nxalg_immediate_dominators(self, start: Any) -> DeclarativeBase:
         """Calls the `nxalg.immediate_dominators` procedure."""
-        return self.call("nxalg.immediate_dominators", (start))
+        return self.call("nxalg.immediate_dominators", (start,))
 
     def nxalg_is_arborescence(self) -> DeclarativeBase:
         """Calls the `nxalg.is_arborescence` procedure."""
@@ -309,7 +330,7 @@ class MemgraphQueryBuilder(QueryBuilder):
 
     def nxalg_is_edge_cover(self, cover: List[Any]) -> DeclarativeBase:
         """Calls the `nxalg.is_edge_cover` procedure."""
-        return self.call("nxalg.is_edge_cover", (cover))
+        return self.call("nxalg.is_edge_cover", (cover,))
 
     def nxalg_is_eulerian(self) -> DeclarativeBase:
         """Calls the `nxalg.is_eulerian` procedure."""
@@ -321,7 +342,7 @@ class MemgraphQueryBuilder(QueryBuilder):
 
     def nxalg_is_isolate(self, n: Any) -> DeclarativeBase:
         """Calls the `nxalg.is_isolate` procedure."""
-        return self.call("nxalg.is_isolate", (n))
+        return self.call("nxalg.is_isolate", (n,))
 
     def nxalg_is_isomorphic(
         self, nodes1: List[Any], edges1: List[Any], nodes2: List[Any], edges2: List[Any]
@@ -335,7 +356,7 @@ class MemgraphQueryBuilder(QueryBuilder):
 
     def nxalg_is_simple_path(self, nodes: List[Any]) -> DeclarativeBase:
         """Calls the `nxalg.is_simple_path` procedure."""
-        return self.call("nxalg.is_simple_path", (nodes))
+        return self.call("nxalg.is_simple_path", (nodes,))
 
     def nxalg_is_strongly_regular(self) -> DeclarativeBase:
         """Calls the `nxalg.is_strongly_regular` procedure."""
@@ -355,7 +376,7 @@ class MemgraphQueryBuilder(QueryBuilder):
 
     def nxalg_jaccard_coefficient(self, ebunch: Optional[List[Any]] = None) -> DeclarativeBase:
         """Calls the `nxalg.jaccard_coefficient` procedure."""
-        return self.call("nxalg.jaccard_coefficient", (ebunch))
+        return self.call("nxalg.jaccard_coefficient", (ebunch,))
 
     def nxalg_k_clique_communities(self, k: int, cliques: List[List[Any]] = None) -> DeclarativeBase:
         """Calls the `nxalg.k_clique_communities` procedure."""
@@ -363,11 +384,11 @@ class MemgraphQueryBuilder(QueryBuilder):
 
     def nxalg_k_components(self, density: float = 0.95) -> DeclarativeBase:
         """Calls the `nxalg.k_components` procedure."""
-        return self.call("nxalg.k_components", (density))
+        return self.call("nxalg.k_components", (density,))
 
     def nxalg_k_edge_components(self, k: int) -> DeclarativeBase:
         """Calls the `nxalg.k_edge_components` procedure."""
-        return self.call("nxalg.k_edge_components", (k))
+        return self.call("nxalg.k_edge_components", (k,))
 
     def nxalg_local_efficiency(self) -> DeclarativeBase:
         """Calls the `nxalg.local_efficiency` procedure."""
@@ -409,11 +430,11 @@ class MemgraphQueryBuilder(QueryBuilder):
 
     def nxalg_node_expansion(self, s: List[Any]) -> DeclarativeBase:
         """Calls the `nxalg.node_expansion` procedure."""
-        return self.call("nxalg.node_expansion", (s))
+        return self.call("nxalg.node_expansion", (s,))
 
     def nxalg_non_randomness(self, k: Optional[int] = None) -> DeclarativeBase:
         """Calls the `nxalg.non_randomness` procedure."""
-        return self.call("nxalg.non_randomness", (k))
+        return self.call("nxalg.non_randomness", (k,))
 
     def nxalg_pagerank(
         self,
@@ -430,7 +451,7 @@ class MemgraphQueryBuilder(QueryBuilder):
 
     def nxalg_reciprocity(self, nodes: List[Any] = None) -> DeclarativeBase:
         """Calls the `nxalg.reciprocity` procedure."""
-        return self.call("nxalg.reciprocity", (nodes))
+        return self.call("nxalg.reciprocity", (nodes,))
 
     def nxalg_shortest_path(
         self,
@@ -474,7 +495,7 @@ class MemgraphQueryBuilder(QueryBuilder):
 
     def nxalg_wiener_index(self, weight: Optional[str] = None) -> DeclarativeBase:
         """Calls the `nxalg.wiener_index` procedure."""
-        return self.call("nxalg.wiener_index", (weight))
+        return self.call("nxalg.wiener_index", (weight,))
 
     def py_example_procedure(self, required_arg: Optional[Any], optional_arg: Optional[Any] = None) -> DeclarativeBase:
         """Calls the `py_example.procedure` procedure."""
@@ -529,7 +550,7 @@ class MageQueryBuilder(MemgraphQueryBuilder):
 
     def algo_cover(self, nodes: List[Any]) -> DeclarativeBase:
         """Calls the `algo.cover` procedure."""
-        return self.call("algo.cover", (nodes))
+        return self.call("algo.cover", (nodes,))
 
     def betweenness_centrality_get(
         self, directed: bool = True, normalized: bool = True, threads: int = 8
@@ -539,7 +560,7 @@ class MageQueryBuilder(MemgraphQueryBuilder):
 
     def betweenness_centrality_online_get(self, normalize: bool = True) -> DeclarativeBase:
         """Calls the `betweenness_centrality_online.get` procedure."""
-        return self.call("betweenness_centrality_online.get", (normalize))
+        return self.call("betweenness_centrality_online.get", (normalize,))
 
     def betweenness_centrality_online_reset(self) -> DeclarativeBase:
         """Calls the `betweenness_centrality_online.reset` procedure."""
@@ -721,7 +742,7 @@ class MageQueryBuilder(MemgraphQueryBuilder):
 
     def csv_utils_delete_csv_file(self, filepath: str) -> DeclarativeBase:
         """Calls the `csv_utils.delete_csv_file` procedure."""
-        return self.call("csv_utils.delete_csv_file", (filepath))
+        return self.call("csv_utils.delete_csv_file", (filepath,))
 
     def cycles_get(self) -> DeclarativeBase:
         """Calls the `cycles.get` procedure."""
@@ -737,7 +758,7 @@ class MageQueryBuilder(MemgraphQueryBuilder):
 
     def degree_centrality_get(self, type: str) -> DeclarativeBase:
         """Calls the `degree_centrality.get` procedure."""
-        return self.call("degree_centrality.get", (type))
+        return self.call("degree_centrality.get", (type,))
 
     def degree_centrality_get_subgraph(
         self, subgraph_nodes: List[Any], subgraph_relationships: List[Any], type: Optional[str]
@@ -887,11 +908,11 @@ class MageQueryBuilder(MemgraphQueryBuilder):
 
     def example_c_write_procedure(self, required_arg: str) -> DeclarativeBase:
         """Calls the `example_c.write_procedure` procedure."""
-        return self.call("example_c.write_procedure", (required_arg))
+        return self.call("example_c.write_procedure", (required_arg,))
 
     def example_cpp_add_x_nodes(self, param_1: int) -> DeclarativeBase:
         """Calls the `example_cpp.add_x_nodes` procedure."""
-        return self.call("example_cpp.add_x_nodes", (param_1))
+        return self.call("example_cpp.add_x_nodes", (param_1,))
 
     def example_cpp_return_true(self, param_1: int, param_2: float) -> DeclarativeBase:
         """Calls the `example_cpp.return_true` procedure."""
@@ -917,7 +938,7 @@ class MageQueryBuilder(MemgraphQueryBuilder):
 
     def export_util_json(self, path: str) -> DeclarativeBase:
         """Calls the `export_util.json` procedure."""
-        return self.call("export_util.json", (path))
+        return self.call("export_util.json", (path,))
 
     def export_util_json_graph(
         self, nodes: Optional[List[Any]], relationships: Optional[List[Any]], path: str, config: dict
@@ -943,7 +964,7 @@ class MageQueryBuilder(MemgraphQueryBuilder):
 
     def graph_util_ancestors(self, node: Any) -> DeclarativeBase:
         """Calls the `graph_util.ancestors` procedure."""
-        return self.call("graph_util.ancestors", (node))
+        return self.call("graph_util.ancestors", (node,))
 
     def graph_util_chain_nodes(self, nodes: List[Any], edge_type: str) -> DeclarativeBase:
         """Calls the `graph_util.chain_nodes` procedure."""
@@ -951,11 +972,11 @@ class MageQueryBuilder(MemgraphQueryBuilder):
 
     def graph_util_connect_nodes(self, nodes: List[Any]) -> DeclarativeBase:
         """Calls the `graph_util.connect_nodes` procedure."""
-        return self.call("graph_util.connect_nodes", (nodes))
+        return self.call("graph_util.connect_nodes", (nodes,))
 
     def graph_util_descendants(self, node: Any) -> DeclarativeBase:
         """Calls the `graph_util.descendants` procedure."""
-        return self.call("graph_util.descendants", (node))
+        return self.call("graph_util.descendants", (node,))
 
     def graph_util_topological_sort(self) -> DeclarativeBase:
         """Calls the `graph_util.topological_sort` procedure."""
@@ -1017,11 +1038,11 @@ class MageQueryBuilder(MemgraphQueryBuilder):
 
     def igraphalg_topological_sort(self, mode: str) -> DeclarativeBase:
         """Calls the `igraphalg.topological_sort` procedure."""
-        return self.call("igraphalg.topological_sort", (mode))
+        return self.call("igraphalg.topological_sort", (mode,))
 
     def import_util_cypher(self, path: str) -> DeclarativeBase:
         """Calls the `import_util.cypher` procedure."""
-        return self.call("import_util.cypher", (path))
+        return self.call("import_util.cypher", (path,))
 
     def import_util_graphml(self, path: str, config: Optional[dict]) -> DeclarativeBase:
         """Calls the `import_util.graphml` procedure."""
@@ -1029,15 +1050,15 @@ class MageQueryBuilder(MemgraphQueryBuilder):
 
     def import_util_json(self, path: str) -> DeclarativeBase:
         """Calls the `import_util.json` procedure."""
-        return self.call("import_util.json", (path))
+        return self.call("import_util.json", (path,))
 
     def json_util_load_from_path(self, path: str) -> DeclarativeBase:
         """Calls the `json_util.load_from_path` procedure."""
-        return self.call("json_util.load_from_path", (path))
+        return self.call("json_util.load_from_path", (path,))
 
     def json_util_load_from_url(self, url: str) -> DeclarativeBase:
         """Calls the `json_util.load_from_url` procedure."""
-        return self.call("json_util.load_from_url", (url))
+        return self.call("json_util.load_from_url", (url,))
 
     def katz_centrality_get(self, alpha: float = 0.2, epsilon: float = 0.01) -> DeclarativeBase:
         """Calls the `katz_centrality.get` procedure."""
@@ -1141,7 +1162,7 @@ class MageQueryBuilder(MemgraphQueryBuilder):
 
     def link_prediction_load_model(self, path: str) -> DeclarativeBase:
         """Calls the `link_prediction.load_model` procedure."""
-        return self.call("link_prediction.load_model", (path))
+        return self.call("link_prediction.load_model", (path,))
 
     def link_prediction_predict(self, src_vertex: Any, dest_vertex: Any) -> DeclarativeBase:
         """Calls the `link_prediction.predict` procedure."""
@@ -1157,7 +1178,7 @@ class MageQueryBuilder(MemgraphQueryBuilder):
 
     def link_prediction_set_model_parameters(self, parameters: dict) -> DeclarativeBase:
         """Calls the `link_prediction.set_model_parameters` procedure."""
-        return self.call("link_prediction.set_model_parameters", (parameters))
+        return self.call("link_prediction.set_model_parameters", (parameters,))
 
     def link_prediction_train(self) -> DeclarativeBase:
         """Calls the `link_prediction.train` procedure."""
@@ -1165,7 +1186,7 @@ class MageQueryBuilder(MemgraphQueryBuilder):
 
     def llm_util_schema(self, output_type: str) -> DeclarativeBase:
         """Calls the `llm_util.schema` procedure."""
-        return self.call("llm_util.schema", (output_type))
+        return self.call("llm_util.schema", (output_type,))
 
     def map_from_nodes(self, label: str, property: str) -> DeclarativeBase:
         """Calls the `map.from_nodes` procedure."""
@@ -1201,7 +1222,7 @@ class MageQueryBuilder(MemgraphQueryBuilder):
 
     def meta_stats_online(self, update_stats: bool) -> DeclarativeBase:
         """Calls the `meta.stats_online` procedure."""
-        return self.call("meta.stats_online", (update_stats))
+        return self.call("meta.stats_online", (update_stats,))
 
     def meta_update(
         self,
@@ -1227,11 +1248,11 @@ class MageQueryBuilder(MemgraphQueryBuilder):
 
     def meta_util_schema(self, include_properties: bool) -> DeclarativeBase:
         """Calls the `meta_util.schema` procedure."""
-        return self.call("meta_util.schema", (include_properties))
+        return self.call("meta_util.schema", (include_properties,))
 
     def mg_get_module_file(self, path: str) -> DeclarativeBase:
         """Calls the `mg.get_module_file` procedure."""
-        return self.call("mg.get_module_file", (path))
+        return self.call("mg.get_module_file", (path,))
 
     def mg_get_module_files(self) -> DeclarativeBase:
         """Calls the `mg.get_module_files` procedure."""
@@ -1243,11 +1264,11 @@ class MageQueryBuilder(MemgraphQueryBuilder):
 
     def mg_kafka_stream_info(self, stream_name: str) -> DeclarativeBase:
         """Calls the `mg.kafka_stream_info` procedure."""
-        return self.call("mg.kafka_stream_info", (stream_name))
+        return self.call("mg.kafka_stream_info", (stream_name,))
 
     def mg_load(self, module_name: str) -> DeclarativeBase:
         """Calls the `mg.load` procedure."""
-        return self.call("mg.load", (module_name))
+        return self.call("mg.load", (module_name,))
 
     def mg_load_all(self) -> DeclarativeBase:
         """Calls the `mg.load_all` procedure."""
@@ -1259,7 +1280,7 @@ class MageQueryBuilder(MemgraphQueryBuilder):
 
     def mg_pulsar_stream_info(self, stream_name: str) -> DeclarativeBase:
         """Calls the `mg.pulsar_stream_info` procedure."""
-        return self.call("mg.pulsar_stream_info", (stream_name))
+        return self.call("mg.pulsar_stream_info", (stream_name,))
 
     def mg_transformations(self) -> DeclarativeBase:
         """Calls the `mg.transformations` procedure."""
@@ -1445,7 +1466,7 @@ class MageQueryBuilder(MemgraphQueryBuilder):
 
     def node2vec_online_update(self, edges: List[Any]) -> DeclarativeBase:
         """Calls the `node2vec_online.update` procedure."""
-        return self.call("node2vec_online.update", (edges))
+        return self.call("node2vec_online.update", (edges,))
 
     def node_classification_get_training_data(self) -> DeclarativeBase:
         """Calls the `node_classification.get_training_data` procedure."""
@@ -1453,11 +1474,11 @@ class MageQueryBuilder(MemgraphQueryBuilder):
 
     def node_classification_load_model(self, num: int) -> DeclarativeBase:
         """Calls the `node_classification.load_model` procedure."""
-        return self.call("node_classification.load_model", (num))
+        return self.call("node_classification.load_model", (num,))
 
     def node_classification_predict(self, vertex: Any) -> DeclarativeBase:
         """Calls the `node_classification.predict` procedure."""
-        return self.call("node_classification.predict", (vertex))
+        return self.call("node_classification.predict", (vertex,))
 
     def node_classification_reset(self) -> DeclarativeBase:
         """Calls the `node_classification.reset` procedure."""
@@ -1469,11 +1490,11 @@ class MageQueryBuilder(MemgraphQueryBuilder):
 
     def node_classification_set_model_parameters(self, params: Any) -> DeclarativeBase:
         """Calls the `node_classification.set_model_parameters` procedure."""
-        return self.call("node_classification.set_model_parameters", (params))
+        return self.call("node_classification.set_model_parameters", (params,))
 
     def node_classification_train(self, num_epochs: int) -> DeclarativeBase:
         """Calls the `node_classification.train` procedure."""
-        return self.call("node_classification.train", (num_epochs))
+        return self.call("node_classification.train", (num_epochs,))
 
     def node_similarity_cosine(self, node1: Any, node2: Any, mode: str = "cartesian") -> DeclarativeBase:
         """Calls the `node_similarity.cosine` procedure."""
@@ -1503,7 +1524,7 @@ class MageQueryBuilder(MemgraphQueryBuilder):
 
     def nodes_delete(self, nodes: Any) -> DeclarativeBase:
         """Calls the `nodes.delete` procedure."""
-        return self.call("nodes.delete", (nodes))
+        return self.call("nodes.delete", (nodes,))
 
     def nodes_link(self, nodes: List[Any], type: str) -> DeclarativeBase:
         """Calls the `nodes.link` procedure."""
@@ -1565,7 +1586,7 @@ class MageQueryBuilder(MemgraphQueryBuilder):
 
     def periodic_delete(self, config: dict) -> DeclarativeBase:
         """Calls the `periodic.delete` procedure."""
-        return self.call("periodic.delete", (config))
+        return self.call("periodic.delete", (config,))
 
     def periodic_iterate(self, input_query: str, running_query: str, config: dict) -> DeclarativeBase:
         """Calls the `periodic.iterate` procedure."""
@@ -1628,7 +1649,7 @@ class MageQueryBuilder(MemgraphQueryBuilder):
 
     def refactor_invert(self, relationship: Any) -> DeclarativeBase:
         """Calls the `refactor.invert` procedure."""
-        return self.call("refactor.invert", (relationship))
+        return self.call("refactor.invert", (relationship,))
 
     def refactor_normalize_as_boolean(
         self, entity: Any, property_key: str, true_values: List[Any], false_values: List[Any]
@@ -1778,15 +1799,15 @@ class MageQueryBuilder(MemgraphQueryBuilder):
 
     def tgn_set_params(self, params: Dict[str, Union[int, str]]) -> DeclarativeBase:
         """Calls the `tgn.set_params` procedure."""
-        return self.call("tgn.set_params", (params))
+        return self.call("tgn.set_params", (params,))
 
     def tgn_train_and_eval(self, num_epochs: int) -> DeclarativeBase:
         """Calls the `tgn.train_and_eval` procedure."""
-        return self.call("tgn.train_and_eval", (num_epochs))
+        return self.call("tgn.train_and_eval", (num_epochs,))
 
     def tgn_update(self, edges: List[Any]) -> DeclarativeBase:
         """Calls the `tgn.update` procedure."""
-        return self.call("tgn.update", (edges))
+        return self.call("tgn.update", (edges,))
 
     def tsp_solve(self, points: List[Any], method: str = "1.5_approx") -> DeclarativeBase:
         """Calls the `tsp.solve` procedure."""
@@ -1800,7 +1821,7 @@ class MageQueryBuilder(MemgraphQueryBuilder):
 
     def util_module_md5(self, values: Any) -> DeclarativeBase:
         """Calls the `util_module.md5` procedure."""
-        return self.call("util_module.md5", (values))
+        return self.call("util_module.md5", (values,))
 
     def uuid_generator_get(self) -> DeclarativeBase:
         """Calls the `uuid_generator.get` procedure."""

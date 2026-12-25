@@ -15,7 +15,11 @@ if __name__ == "__main__":
             arguments_upper_str = "" if len(arguments_upper) == 0 else f", {', '.join(arguments_upper)}"
 
             arguments_lower = [f"{x[QM_KEY_NAME]}" for x in query_module.arguments]
-            arguments_lower_str = "" if len(arguments_lower) == 0 else f", ({', '.join(arguments_lower)})"
+            # The trailing comma keeps a single argument a tuple, so that it is converted to a Cypher value.
+            trailing_comma = "," if len(arguments_lower) == 1 else ""
+            arguments_lower_str = (
+                "" if len(arguments_lower) == 0 else f", ({', '.join(arguments_lower)}{trailing_comma})"
+            )
 
             f.write(f"def {query_module.name.replace('.', '_')}(self{arguments_upper_str}) -> DeclarativeBase:\n")
 
