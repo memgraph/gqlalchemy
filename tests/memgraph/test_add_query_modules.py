@@ -33,6 +33,24 @@ def test_add_query_module_valid(file_path, module_name, remove_module_memgraph):
 
 
 @pytest.mark.parametrize(
+    "method_name, module_remove_name",
+    [
+        ("with_kafka_stream", "kafka_stream.py"),
+        ("with_power_bi", "power_bi_stream.py"),
+    ],
+)
+def test_add_push_stream_module_from_any_directory(
+    method_name, module_remove_name, remove_module_memgraph, monkeypatch, tmp_path
+):
+    monkeypatch.chdir(tmp_path)
+
+    memgraph = getattr(remove_module_memgraph, method_name)()
+
+    module_paths = list(memgraph.execute_and_fetch("CALL mg.get_module_files() YIELD path"))
+    assert any(path["path"].endswith(module_remove_name) for path in module_paths)
+
+
+@pytest.mark.parametrize(
     "file_path, module_name",
     [
         ("path_doesnt_exists", "fake"),

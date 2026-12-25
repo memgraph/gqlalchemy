@@ -16,6 +16,7 @@
 
 from enum import Enum
 import os
+from pathlib import Path
 import sqlite3
 from typing import Any, Dict, List, Optional, Union
 
@@ -48,6 +49,8 @@ from gqlalchemy.graph_algorithms.query_modules import QueryModule
 import gqlalchemy.memgraph_constants as mg_consts
 
 __all__ = ("Memgraph",)
+
+_PUSH_STREAMS_DIR = Path(__file__).parent.parent / "query_modules" / "push_streams"
 
 
 class MemgraphTransaction:
@@ -801,7 +804,8 @@ class Memgraph(DatabaseClient):
         if not os.path.isfile(file_path):
             raise GQLAlchemyFileNotFoundError(path=file_path)
 
-        file_text = open(file_path, "r").read().replace("'", '"')
+        with open(file_path, "r") as file:
+            file_text = file.read().replace("'", '"')
         query = f"CALL mg.create_module_file('{module_name}','{file_text}') YIELD *;"
         list(self.execute_and_fetch(query))
 
@@ -810,8 +814,7 @@ class Memgraph(DatabaseClient):
     def with_kafka_stream(self) -> "Memgraph":
         """Adds the Kafka push-stream query module to Memgraph as `kafka_stream.py`.
 
-        The module is read from `gqlalchemy/query_modules/push_streams/kafka.py`, relative to the current working
-        directory.
+        The module ships with GQLAlchemy, in `gqlalchemy/query_modules/push_streams/kafka.py`.
 
         Returns:
             The client itself, so calls can be chained.
@@ -819,7 +822,7 @@ class Memgraph(DatabaseClient):
         Raises:
             GQLAlchemyFileNotFoundError: If the module file isn't found.
         """
-        file_path = "gqlalchemy/query_modules/push_streams/kafka.py"
+        file_path = str(_PUSH_STREAMS_DIR / "kafka.py")
         module_name = "kafka_stream.py"
 
         return self.add_query_module(file_path=file_path, module_name=module_name)
@@ -827,8 +830,7 @@ class Memgraph(DatabaseClient):
     def with_power_bi(self) -> "Memgraph":
         """Adds the Power BI push-stream query module to Memgraph as `power_bi_stream.py`.
 
-        The module is read from `gqlalchemy/query_modules/push_streams/power_bi.py`, relative to the current working
-        directory.
+        The module ships with GQLAlchemy, in `gqlalchemy/query_modules/push_streams/power_bi.py`.
 
         Returns:
             The client itself, so calls can be chained.
@@ -836,7 +838,7 @@ class Memgraph(DatabaseClient):
         Raises:
             GQLAlchemyFileNotFoundError: If the module file isn't found.
         """
-        file_path = "gqlalchemy/query_modules/push_streams/power_bi.py"
+        file_path = str(_PUSH_STREAMS_DIR / "power_bi.py")
         module_name = "power_bi_stream.py"
 
         return self.add_query_module(file_path=file_path, module_name=module_name)
