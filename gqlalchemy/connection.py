@@ -148,7 +148,6 @@ class MemgraphConnection(Connection):
         cursor.execute(query, parameters)
         cursor.fetchall()
 
-    @database_error_handler
     def execute_and_fetch(self, query: str, parameters: Dict[str, Any] = {}) -> Iterator[Dict[str, Any]]:
         """Executes a Cypher query and returns an iterator over its results.
 
@@ -162,11 +161,17 @@ class MemgraphConnection(Connection):
 
         Returns:
             An iterator of result rows, each a dictionary that maps column names to values.
+
+        Raises:
+            GQLAlchemyTransientError: If the query fails with a transient error, also while fetching the rows.
+            GQLAlchemyDatabaseError: If the query fails with any other error, also while fetching the rows.
         """
-        cursor = self._connection.cursor()
-        cursor.execute(query, parameters)
+        # Decorating this method would only guard the creation of the generator, not the calls made while iterating.
+        cursor = database_error_handler(self._connection.cursor)()
+        database_error_handler(cursor.execute)(query, parameters)
+        fetchone = database_error_handler(cursor.fetchone)
         while True:
-            row = cursor.fetchone()
+            row = fetchone()
             if row is None:
                 break
             yield {dsc.name: _convert_memgraph_value(row[index]) for index, dsc in enumerate(cursor.description)}

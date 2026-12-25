@@ -16,8 +16,9 @@
 
 from enum import Enum
 import os
+from pathlib import Path
 import sqlite3
-from typing import List, Optional, Union
+from typing import Any, Dict, List, Optional, Union
 
 import mgclient
 
@@ -49,6 +50,8 @@ import gqlalchemy.memgraph_constants as mg_consts
 
 __all__ = ("Memgraph",)
 
+_PUSH_STREAMS_DIR = Path(__file__).parent.parent / "query_modules" / "push_streams"
+
 
 class MemgraphTransaction:
     """A running transaction, as returned by `SHOW TRANSACTIONS;`.
@@ -61,7 +64,7 @@ class MemgraphTransaction:
     """
 
     def __init__(self, username: str, transaction_id: str, query: list, metadata: dict):
-        self.username = (username,)
+        self.username = username
         self.transaction_id = transaction_id
         self.query = query
         self.metadata = metadata
@@ -213,7 +216,7 @@ class Memgraph(DatabaseClient):
         self._retry_backoff = retry_backoff
         self._retry_backoff_cap = retry_backoff_cap
         self._router = None
-        self._on_disk_db = None
+        self.on_disk_db = None
 
     @staticmethod
     def _convert_index_type(index_type: str) -> str:
@@ -467,7 +470,7 @@ class Memgraph(DatabaseClient):
         query = f"START STREAM {stream.name};"
         self.execute(query)
 
-    def get_streams(self) -> List[str]:
+    def get_streams(self) -> List[Dict[str, Any]]:
         """Returns a list of all streams.
 
         Returns:
@@ -534,20 +537,6 @@ class Memgraph(DatabaseClient):
         for trigger in self.get_triggers():
             self.drop_trigger(trigger)
 
-    def _new_connection(self) -> Connection:
-        """Creates new Memgraph connection."""
-        args = dict(
-            host=self._host,
-            port=self._port,
-            username=self._username,
-            password=self._password,
-            encrypted=self._encrypted,
-            client_name=self._client_name,
-            routing=self._routing,
-            access_mode=self._access_mode,
-        )
-        return MemgraphConnection(**args)
-
     def init_disk_storage(self, on_disk_db: OnDiskPropertyDatabase) -> None:
         """Attaches an on-disk property database to the client.
 
@@ -579,10 +568,8 @@ class Memgraph(DatabaseClient):
         Raises:
             GQLAlchemyUniquenessConstraintError: If the node's unique fields match more than one node.
             GQLAlchemyOnDiskPropertyDatabaseNotDefinedError: If the node has an on-disk property set and no on-disk
-                property database is attached.
-                The client raises it after [`remove_on_disk_storage`][gqlalchemy.vendors.memgraph.Memgraph.remove_on_disk_storage].
-                If [`init_disk_storage`][gqlalchemy.vendors.memgraph.Memgraph.init_disk_storage] was never called, it raises
-                `AttributeError` instead.
+                property database is attached with
+                [`init_disk_storage`][gqlalchemy.vendors.memgraph.Memgraph.init_disk_storage].
         """
         result = None
         if node._id is not None:
@@ -634,10 +621,8 @@ class Memgraph(DatabaseClient):
         Raises:
             GQLAlchemyError: If no matching node or more than one matching node is found.
             GQLAlchemyOnDiskPropertyDatabaseNotDefinedError: If the node has on-disk properties and no on-disk
-                property database is attached.
-                The client raises it after [`remove_on_disk_storage`][gqlalchemy.vendors.memgraph.Memgraph.remove_on_disk_storage].
-                If [`init_disk_storage`][gqlalchemy.vendors.memgraph.Memgraph.init_disk_storage] was never called, it raises
-                `AttributeError` instead.
+                property database is attached with
+                [`init_disk_storage`][gqlalchemy.vendors.memgraph.Memgraph.init_disk_storage].
         """
         if node._id is not None:
             result = self.load_node_with_id(node)
@@ -685,10 +670,8 @@ class Memgraph(DatabaseClient):
             GQLAlchemyError: If no matching relationship or more than one matching relationship is found, or if
                 neither the id nor the start and end node ids are set.
             GQLAlchemyOnDiskPropertyDatabaseNotDefinedError: If the relationship has on-disk properties and no
-                on-disk property database is attached.
-                The client raises it after [`remove_on_disk_storage`][gqlalchemy.vendors.memgraph.Memgraph.remove_on_disk_storage].
-                If [`init_disk_storage`][gqlalchemy.vendors.memgraph.Memgraph.init_disk_storage] was never called, it raises
-                `AttributeError` instead.
+                on-disk property database is attached with
+                [`init_disk_storage`][gqlalchemy.vendors.memgraph.Memgraph.init_disk_storage].
         """
         if relationship._id is not None:
             result = self.load_relationship_with_id(relationship)
@@ -736,10 +719,8 @@ class Memgraph(DatabaseClient):
         Raises:
             GQLAlchemyError: If neither the id nor the start and end node ids are set.
             GQLAlchemyOnDiskPropertyDatabaseNotDefinedError: If the relationship has an on-disk property set and no
-                on-disk property database is attached.
-                The client raises it after [`remove_on_disk_storage`][gqlalchemy.vendors.memgraph.Memgraph.remove_on_disk_storage].
-                If [`init_disk_storage`][gqlalchemy.vendors.memgraph.Memgraph.init_disk_storage] was never called, it raises
-                `AttributeError` instead.
+                on-disk property database is attached with
+                [`init_disk_storage`][gqlalchemy.vendors.memgraph.Memgraph.init_disk_storage].
         """
         if relationship._id is not None:
             result = self.save_relationship_with_id(relationship)
@@ -809,7 +790,8 @@ class Memgraph(DatabaseClient):
         if not os.path.isfile(file_path):
             raise GQLAlchemyFileNotFoundError(path=file_path)
 
-        file_text = open(file_path, "r").read().replace("'", '"')
+        with open(file_path, "r") as file:
+            file_text = file.read().replace("'", '"')
         query = f"CALL mg.create_module_file('{module_name}','{file_text}') YIELD *;"
         list(self.execute_and_fetch(query))
 
@@ -818,8 +800,7 @@ class Memgraph(DatabaseClient):
     def with_kafka_stream(self) -> "Memgraph":
         """Adds the Kafka push-stream query module to Memgraph as `kafka_stream.py`.
 
-        The module is read from `gqlalchemy/query_modules/push_streams/kafka.py`, relative to the current working
-        directory.
+        The module ships with GQLAlchemy, in `gqlalchemy/query_modules/push_streams/kafka.py`.
 
         Returns:
             The client itself, so calls can be chained.
@@ -827,7 +808,7 @@ class Memgraph(DatabaseClient):
         Raises:
             GQLAlchemyFileNotFoundError: If the module file isn't found.
         """
-        file_path = "gqlalchemy/query_modules/push_streams/kafka.py"
+        file_path = str(_PUSH_STREAMS_DIR / "kafka.py")
         module_name = "kafka_stream.py"
 
         return self.add_query_module(file_path=file_path, module_name=module_name)
@@ -835,8 +816,7 @@ class Memgraph(DatabaseClient):
     def with_power_bi(self) -> "Memgraph":
         """Adds the Power BI push-stream query module to Memgraph as `power_bi_stream.py`.
 
-        The module is read from `gqlalchemy/query_modules/push_streams/power_bi.py`, relative to the current working
-        directory.
+        The module ships with GQLAlchemy, in `gqlalchemy/query_modules/push_streams/power_bi.py`.
 
         Returns:
             The client itself, so calls can be chained.
@@ -844,7 +824,7 @@ class Memgraph(DatabaseClient):
         Raises:
             GQLAlchemyFileNotFoundError: If the module file isn't found.
         """
-        file_path = "gqlalchemy/query_modules/push_streams/power_bi.py"
+        file_path = str(_PUSH_STREAMS_DIR / "power_bi.py")
         module_name = "power_bi_stream.py"
 
         return self.add_query_module(file_path=file_path, module_name=module_name)
