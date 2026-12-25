@@ -17,7 +17,7 @@
 from enum import Enum
 import os
 import sqlite3
-from typing import List, Optional, Union
+from typing import Any, Dict, List, Optional, Union
 
 import mgclient
 
@@ -467,7 +467,7 @@ class Memgraph(DatabaseClient):
         query = f"START STREAM {stream.name};"
         self.execute(query)
 
-    def get_streams(self) -> List[str]:
+    def get_streams(self) -> List[Dict[str, Any]]:
         """Returns a list of all streams.
 
         Returns:
