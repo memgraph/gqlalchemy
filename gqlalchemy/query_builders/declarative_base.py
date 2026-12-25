@@ -56,6 +56,8 @@ class DeclarativeBaseTypes:
     MATCH = "MATCH"
     MERGE = "MERGE"
     NODE = "NODE"
+    ON_CREATE = "ON CREATE"
+    ON_MATCH = "ON MATCH"
     ORDER_BY = "ORDER BY"
     RELATIONSHIP = "RELATIONSHIP"
     REMOVE = "REMOVE"
@@ -204,6 +206,28 @@ class CreatePartialQuery(PartialQuery):
     def construct_query(self) -> str:
         """Returns `CREATE`."""
         return " CREATE "
+
+
+class OnCreatePartialQuery(PartialQuery):
+    """An ON CREATE clause."""
+
+    def __init__(self):
+        super().__init__(DeclarativeBaseTypes.ON_CREATE)
+
+    def construct_query(self) -> str:
+        """Returns `ON CREATE`."""
+        return " ON CREATE "
+
+
+class OnMatchPartialQuery(PartialQuery):
+    """An ON MATCH clause."""
+
+    def __init__(self):
+        super().__init__(DeclarativeBaseTypes.ON_MATCH)
+
+    def construct_query(self) -> str:
+        """Returns `ON MATCH`."""
+        return " ON MATCH "
 
 
 class CallPartialQuery(PartialQuery):
@@ -1039,6 +1063,40 @@ class DeclarativeBase(ABC):
             ```
         """
         self._query.append(CreatePartialQuery())
+
+        return self
+
+    def on_create(self) -> "DeclarativeBase":
+        """Prefix a SET clause so it only applies when a preceding MERGE
+        creates the pattern. Follow this with `set_()`.
+
+        Returns:
+            A `DeclarativeBase` instance for constructing queries.
+
+        Example:
+            Set a property only when the node is created:
+
+            Python: `merge().node(variable='n', labels='Person', name='Ana').on_create().set_(item='n.created', operator=Operator.ASSIGNMENT, literal=True).return_().execute()`
+            Cypher: `MERGE (n:Person {name: 'Ana'}) ON CREATE SET n.created = true RETURN *;`
+        """
+        self._query.append(OnCreatePartialQuery())
+
+        return self
+
+    def on_match(self) -> "DeclarativeBase":
+        """Prefix a SET clause so it only applies when a preceding MERGE
+        matches an existing pattern. Follow this with `set_()`.
+
+        Returns:
+            A `DeclarativeBase` instance for constructing queries.
+
+        Example:
+            Set a property only when the node already exists:
+
+            Python: `merge().node(variable='n', labels='Person', name='Ana').on_match().set_(item='n.seen', operator=Operator.ASSIGNMENT, literal=True).return_().execute()`
+            Cypher: `MERGE (n:Person {name: 'Ana'}) ON MATCH SET n.seen = true RETURN *;`
+        """
+        self._query.append(OnMatchPartialQuery())
 
         return self
 
