@@ -2181,7 +2181,13 @@ class DeclarativeBase(ABC):
             query.append(partial_query.construct_query())
 
         joined_query = "".join(query)
-        joined_query = re.sub("\\s\\s+", " ", joined_query)
+        # Collapse runs of whitespace, but keep string literals and backtick-quoted names as they are.
+        joined_query = re.sub(
+            r"(\"(?:[^\"\\]|\\.)*\"|'(?:[^'\\]|\\.)*'|`[^`]*`)|\s\s+",
+            lambda match: match.group(1) or " ",
+            joined_query,
+            flags=re.DOTALL,
+        )
         return joined_query
 
     def construct_query(self) -> str:
