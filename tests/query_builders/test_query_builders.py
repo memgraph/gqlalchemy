@@ -1471,6 +1471,34 @@ class TestMemgraphNeo4jQueryBuilder:
 
         mock.assert_called_with(expected_query)
 
+    def test_whitespace_in_literals_is_kept(self, vendor):
+        query_builder = (
+            vendor[1]
+            .match()
+            .node(labels="Person", variable="n", name="John  Smith")
+            .where(item="n.quote", operator=Operator.EQUAL, literal='say "hi"   now')
+            .set_(item="n.tags", operator=Operator.ASSIGNMENT, literal=["a  b", "c"])
+            .return_()
+        )
+        expected_query = (
+            ' MATCH (n:Person {name: "John  Smith"}) WHERE n.quote = "say \\"hi\\"   now"'
+            ' SET n.tags = ["a  b", "c"] RETURN * '
+        )
+
+        with patch.object(vendor[0], "execute_and_fetch", return_value=None) as mock:
+            query_builder.execute()
+
+        mock.assert_called_with(expected_query)
+
+    def test_whitespace_in_quoted_custom_cypher_is_kept(self, vendor):
+        query_builder = vendor[1].add_custom_cypher("MATCH  (n)   WHERE n.`first  name` = 'Ann  Lee'    RETURN n")
+        expected_query = "MATCH (n) WHERE n.`first  name` = 'Ann  Lee' RETURN n"
+
+        with patch.object(vendor[0], "execute_and_fetch", return_value=None) as mock:
+            query_builder.execute()
+
+        mock.assert_called_with(expected_query)
+
     def test_set_label_without_operator_enum(self, vendor):
         query_builder = vendor[1].set_(item="a", operator=":", expression="L1")
         expected_query = " SET a:L1"
