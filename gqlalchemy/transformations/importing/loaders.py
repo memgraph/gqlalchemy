@@ -25,7 +25,7 @@ from abc import ABC, abstractmethod
 from enum import Enum
 from dataclasses import dataclass, field
 from string import Template
-from typing import List, Dict, Any, Optional, Union
+from typing import List, Dict, Any, Iterator, Optional, Union
 
 import adlfs
 
@@ -359,12 +359,15 @@ class DataLoader(ABC):
         self._file_system_handler = file_system_handler
 
     @abstractmethod
-    def load_data(self, collection_name: str, is_cross_table: bool = False) -> None:
+    def load_data(self, collection_name: str, is_cross_table: bool = False) -> Iterator[Dict[str, Any]]:
         """Reads the rows of a table. Subclasses implement it.
 
         Args:
             collection_name: The table name.
             is_cross_table: Whether the table is an associative table.
+
+        Returns:
+            The rows, as dictionaries of column values by column name.
 
         Raises:
             NotImplementedError: When a subclass doesn't override it.
@@ -405,7 +408,7 @@ class PyArrowDataLoader(DataLoader):
 
     def load_data(
         self, collection_name: str, is_cross_table: bool = False, columns: Optional[List[str]] = None
-    ) -> None:
+    ) -> Iterator[Dict[str, Any]]:
         """Reads the rows of a table, one at a time.
 
         Prints a message before and after reading.
@@ -809,7 +812,7 @@ class PyArrowImporter(TableToGraphImporter):
 
     def __init__(
         self,
-        file_system_handler: str,
+        file_system_handler: FileSystemHandler,
         file_extension_enum: PyArrowFileTypeEnum,
         data_configuration: Dict[str, Any],
         memgraph: Optional[Memgraph] = None,
