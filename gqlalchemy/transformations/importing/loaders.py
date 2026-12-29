@@ -192,11 +192,8 @@ class NameMapper:
 
         Returns:
             The mapped label, or `collection_name` if the table has no mapped label.
-
-        Raises:
-            KeyError: When the table has no entry in the name mappings.
         """
-        label = self._name_mappings[collection_name].label
+        label = self._get_mappings(collection_name).label
 
         return label if label is not None else collection_name
 
@@ -209,11 +206,11 @@ class NameMapper:
 
         Returns:
             The mapped property name, or `column_name` if it isn't mapped.
-
-        Raises:
-            KeyError: When the table has no entry in the name mappings.
         """
-        return self._name_mappings[collection_name].get_property_name(column_name=column_name)
+        return self._get_mappings(collection_name).get_property_name(column_name=column_name)
+
+    def _get_mappings(self, collection_name: str) -> NameMappings:
+        return self._name_mappings.get(collection_name, NameMappings())
 
 
 class FileSystemHandler(ABC):
@@ -459,8 +456,7 @@ class TableToGraphImporter(Importer):
     - `indices`: for each table, the columns to create label-property indexes on.
     - `name_mappings`: for each table, the fields of
       [`NameMappings`][gqlalchemy.transformations.importing.loaders.NameMappings] (the node label and
-      property names to use). Give every table an entry, even an empty one, because a missing table raises a
-      `KeyError` during the import.
+      property names to use). A table without an entry keeps its table and column names.
 
     Args:
         data_loader: The loader that reads the table rows.

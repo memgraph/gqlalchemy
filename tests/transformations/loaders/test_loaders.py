@@ -69,6 +69,14 @@ def test_name_mapper_get_property_name():
     assert property_name == "label"
 
 
+def test_name_mapper_table_without_mappings():
+    """Test that a table without name mappings keeps its table and column names"""
+    name_mapper = NameMapper({"individuals": {"label": "INDIVIDUAL"}})
+
+    assert name_mapper.get_label("address") == "address"
+    assert name_mapper.get_property_name("address", "street") == "street"
+
+
 def test_custom_data_loader(dummy_loader):
     """Test functionality of custom DataLoader with a custom FileSystemHandler"""
     dummy_loader.load_data("file")
@@ -147,6 +155,32 @@ def test_local_table_to_graph_importer_csv(memgraph):
     }
     importer = CSVLocalFileSystemImporter(path=path, data_configuration=conf_with_many_to_many, memgraph=memgraph)
     importer.translate(drop_database_on_start=True)
+
+
+@pytest.mark.extras
+@pytest.mark.arrow
+def test_local_table_to_graph_importer_without_name_mappings(memgraph):
+    """e2e test, using Local File System to import into memgraph without the optional name mappings"""
+
+    _ = pytest.importorskip("pyarrow")
+
+    my_configuration = {
+        "indices": {"address": ["add_id"], "individual": ["ind_id"]},
+        "one_to_many_relations": {
+            "address": [],
+            "individual": [
+                {
+                    "foreign_key": {"column_name": "add_id", "reference_table": "address", "reference_key": "add_id"},
+                    "label": "LIVES_IN",
+                }
+            ],
+        },
+    }
+    importer = CSVLocalFileSystemImporter(path=path, data_configuration=my_configuration, memgraph=memgraph)
+    importer.translate(drop_database_on_start=True)
+
+    results = memgraph.execute_and_fetch("MATCH (:individual)-[r:LIVES_IN]->(:address) RETURN count(r) AS count")
+    assert next(results)["count"] == 5
 
 
 @pytest.mark.extras
