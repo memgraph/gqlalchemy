@@ -27,7 +27,16 @@ from gqlalchemy.exceptions import (
 )
 from gqlalchemy import Field, InvalidMatchChainException, Node, QueryBuilder, Relationship
 from gqlalchemy.exceptions import GQLAlchemyMissingOrder, GQLAlchemyOrderByTypeError
-from gqlalchemy.query_builders.declarative_base import Operator, Order, _ResultPartialQuery
+from gqlalchemy.query_builders.declarative_base import (
+    AddStringPartialQuery,
+    DeclarativeBaseTypes,
+    ForeachPartialQuery,
+    Operator,
+    Order,
+    ReturnPartialQuery,
+    WithPartialQuery,
+    _ResultPartialQuery,
+)
 from gqlalchemy.utilities import CypherVariable
 
 
@@ -1789,3 +1798,28 @@ class TestMemgraphNeo4jQueryBuilder:
             query_builder.execute()
 
         mock.assert_called_with(expected_query)
+
+
+class TestQueryBuilderClauseConstruction:
+    """Clause construction tested in isolation, without a database connection."""
+
+    def test_with_partial_query_defaults_to_star(self):
+        assert WithPartialQuery().construct_query() == " WITH * "
+
+    def test_return_partial_query_defaults_to_star(self):
+        assert ReturnPartialQuery().construct_query() == " RETURN * "
+
+    def test_foreach_partial_query_keeps_string(self):
+        query = ForeachPartialQuery("i", "[1, 2]", "CREATE (n {id: i})")
+        assert query.construct_query() == " FOREACH ( i IN [1, 2] | CREATE (n {id: i}) ) "
+
+    def test_foreach_partial_query_joins_list(self):
+        query = ForeachPartialQuery("i", "[1]", ["CREATE (a)", "CREATE (b)"])
+        assert query.construct_query() == " FOREACH ( i IN [1] | CREATE (a) CREATE (b) ) "
+
+    def test_foreach_partial_query_joins_set(self):
+        query = ForeachPartialQuery("i", "[1]", {"CREATE (a)"})
+        assert query.construct_query() == " FOREACH ( i IN [1] | CREATE (a) ) "
+
+    def test_add_custom_cypher_has_its_own_clause_type(self):
+        assert AddStringPartialQuery("RETURN 1").type == DeclarativeBaseTypes.CUSTOM_CYPHER
