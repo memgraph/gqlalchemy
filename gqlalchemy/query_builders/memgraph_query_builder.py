@@ -37,12 +37,6 @@ from gqlalchemy.vendors.memgraph import Memgraph
 from gqlalchemy.utilities import CypherVariable, CypherNode, CypherRelationship, RelationshipDirection
 
 
-class MemgraphQueryBuilderTypes(DeclarativeBaseTypes):
-    """Names of the partial query types, including the Memgraph-only `LOAD_CSV`."""
-
-    LOAD_CSV = "LOAD_CSV"
-
-
 class LoadCsvPartialQuery(PartialQuery):
     """A LOAD CSV clause.
 

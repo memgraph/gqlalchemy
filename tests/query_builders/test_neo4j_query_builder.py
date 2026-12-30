@@ -131,3 +131,32 @@ class TestNeo4jBaseClasses:
             query_builder.execute()
 
         mock.assert_called_with(expected_query)
+
+    def test_base_class_return_star(self, neo4j):
+        query_builder = Return(connection=neo4j)
+        expected_query = " RETURN * "
+
+        with patch.object(Neo4j, "execute_and_fetch", return_value=None) as mock:
+            query_builder.execute()
+
+        mock.assert_called_with(expected_query)
+
+    def test_base_class_with_star(self, neo4j):
+        query_builder = With(connection=neo4j).return_(results="n")
+        expected_query = " WITH * RETURN n "
+
+        with patch.object(Neo4j, "execute_and_fetch", return_value=None) as mock:
+            query_builder.execute()
+
+        mock.assert_called_with(expected_query)
+
+    def test_base_class_foreach_list(self, neo4j):
+        query_builder = Foreach(
+            variable="i", expression="[1]", update_clauses=["CREATE (:A)", "CREATE (:B)"], connection=neo4j
+        )
+        expected_query = " FOREACH ( i IN [1] | CREATE (:A) CREATE (:B) ) "
+
+        with patch.object(Neo4j, "execute", return_value=None) as mock:
+            query_builder.execute()
+
+        mock.assert_called_with(expected_query)
