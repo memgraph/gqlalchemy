@@ -49,6 +49,7 @@ class DeclarativeBaseTypes:
 
     CALL = "CALL"
     CREATE = "CREATE"
+    CUSTOM_CYPHER = "CUSTOM_CYPHER"
     DELETE = "DELETE"
     FOREACH = "FOREACH"
     LIMIT = "LIMIT"
@@ -818,7 +819,7 @@ class AddStringPartialQuery(PartialQuery):
     """
 
     def __init__(self, custom_cypher: str):
-        super().__init__(DeclarativeBaseTypes.SKIP)
+        super().__init__(DeclarativeBaseTypes.CUSTOM_CYPHER)
 
         self.custom_cypher = custom_cypher
 
@@ -833,15 +834,15 @@ class ForeachPartialQuery(PartialQuery):
     Args:
         variable: The variable that holds each list element.
         expression: A Cypher expression that evaluates to a list.
-        update_clauses: The update clauses (SET, REMOVE, CREATE, MERGE, DELETE or FOREACH) to run for each element,
-            as Cypher text.
+        update_clauses: One or more update clauses (SET, REMOVE, CREATE, MERGE, DELETE or FOREACH) to run for each
+            element, as Cypher text. A list or set of clauses is joined with spaces.
     """
 
-    def __init__(self, variable: str, expression: str, update_clauses: str):
+    def __init__(self, variable: str, expression: str, update_clauses: Union[str, List[str], Set[str]]):
         super().__init__(DeclarativeBaseTypes.FOREACH)
         self._variable = variable
         self._expression = expression
-        self._update_clauses = update_clauses
+        self._update_clauses = " ".join(update_clauses) if isinstance(update_clauses, (list, set)) else update_clauses
 
     @property
     def variable(self) -> str:
@@ -1209,7 +1210,7 @@ class DeclarativeBase(ABC):
         relationship: Optional["Relationship"] = None,
         algorithm: Optional[IntegratedAlgorithm] = None,
         **kwargs,
-    ) -> "Match":
+    ) -> "DeclarativeBase":
         """Adds a relationship pattern that points from the next node to the previous one (`<-[]-`).
 
         Args:
@@ -2034,7 +2035,7 @@ class DeclarativeBase(ABC):
             variable: The variable that holds each list element.
             expression: A Cypher expression that evaluates to a list.
             update_clause: One or more Cypher update clauses (SET, REMOVE, CREATE, MERGE, DELETE or FOREACH) as
-                Cypher text. A list of clauses is joined with spaces.
+                Cypher text. A list or set of clauses is joined with spaces.
 
         Returns:
             A `DeclarativeBase` instance for constructing queries.
@@ -2051,9 +2052,6 @@ class DeclarativeBase(ABC):
             # FOREACH ( i IN [1, 2, 3] | CREATE (n {id: i}) );
             ```
         """
-        if isinstance(update_clause, list):
-            update_clause = " ".join(update_clause)
-
         self._query.append(ForeachPartialQuery(variable, expression, update_clause))
 
         return self
@@ -2325,8 +2323,9 @@ class With(DeclarativeBase):
     """A query builder that starts with a WITH clause. `gqlalchemy` exports it as `with_()`.
 
     Args:
-        results: A dictionary that maps expressions to aliases. Also accepts the other types that
-            [`with_()`][gqlalchemy.query_builders.declarative_base.DeclarativeBase.with_] takes.
+        results: The expressions to pass on, in any of the types that
+            [`with_()`][gqlalchemy.query_builders.declarative_base.DeclarativeBase.with_] takes. If omitted, passes on
+            everything (`WITH *`).
         connection: The database client that runs the query. Defaults to a new
             [`Memgraph`][gqlalchemy.vendors.memgraph.Memgraph] client.
 
@@ -2339,7 +2338,19 @@ class With(DeclarativeBase):
         ```
     """
 
-    def __init__(self, results: Optional[Dict[str, str]] = {}, connection: Optional[DatabaseClient] = None):
+    def __init__(
+        self,
+        results: Optional[
+            Union[
+                str,
+                Tuple[str, str],
+                Dict[str, str],
+                List[Union[str, Tuple[str, str]]],
+                Set[Union[str, Tuple[str, str]]],
+            ]
+        ] = None,
+        connection: Optional[DatabaseClient] = None,
+    ):
         super().__init__(connection)
         self._query.append(WithPartialQuery(results))
 
@@ -2350,8 +2361,8 @@ class Foreach(DeclarativeBase):
     Args:
         variable: The variable that holds each list element.
         expression: A Cypher expression that evaluates to a list.
-        update_clauses: The update clauses (SET, REMOVE, CREATE, MERGE, DELETE or FOREACH) to run for each element,
-            as Cypher text.
+        update_clauses: One or more update clauses (SET, REMOVE, CREATE, MERGE, DELETE or FOREACH) to run for each
+            element, as Cypher text. A list or set of clauses is joined with spaces.
         connection: The database client that runs the query. Defaults to a new
             [`Memgraph`][gqlalchemy.vendors.memgraph.Memgraph] client.
 
@@ -2379,8 +2390,9 @@ class Return(DeclarativeBase):
     """A query builder that starts with a RETURN clause. `gqlalchemy` exports it as `return_()`.
 
     Args:
-        results: A dictionary that maps expressions to aliases. Also accepts the other types that
-            [`return_()`][gqlalchemy.query_builders.declarative_base.DeclarativeBase.return_] takes.
+        results: The expressions to return, in any of the types that
+            [`return_()`][gqlalchemy.query_builders.declarative_base.DeclarativeBase.return_] takes. If omitted, returns
+            everything (`RETURN *`).
         connection: The database client that runs the query. Defaults to a new
             [`Memgraph`][gqlalchemy.vendors.memgraph.Memgraph] client.
 
@@ -2393,7 +2405,19 @@ class Return(DeclarativeBase):
         ```
     """
 
-    def __init__(self, results: Optional[Dict[str, str]] = {}, connection: Optional[DatabaseClient] = None):
+    def __init__(
+        self,
+        results: Optional[
+            Union[
+                str,
+                Tuple[str, str],
+                Dict[str, str],
+                List[Union[str, Tuple[str, str]]],
+                Set[Union[str, Tuple[str, str]]],
+            ]
+        ] = None,
+        connection: Optional[DatabaseClient] = None,
+    ):
         super().__init__(connection)
         self._query.append(ReturnPartialQuery(results))
         self._fetch_results = True
