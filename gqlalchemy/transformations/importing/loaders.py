@@ -25,7 +25,7 @@ from abc import ABC, abstractmethod
 from enum import Enum
 from dataclasses import dataclass, field
 from string import Template
-from typing import List, Dict, Any, Optional, Union
+from typing import List, Dict, Any, Iterator, Optional, Union
 
 import adlfs
 
@@ -192,11 +192,8 @@ class NameMapper:
 
         Returns:
             The mapped label, or `collection_name` if the table has no mapped label.
-
-        Raises:
-            KeyError: When the table has no entry in the name mappings.
         """
-        label = self._name_mappings[collection_name].label
+        label = self._get_mappings(collection_name).label
 
         return label if label is not None else collection_name
 
@@ -209,11 +206,11 @@ class NameMapper:
 
         Returns:
             The mapped property name, or `column_name` if it isn't mapped.
-
-        Raises:
-            KeyError: When the table has no entry in the name mappings.
         """
-        return self._name_mappings[collection_name].get_property_name(column_name=column_name)
+        return self._get_mappings(collection_name).get_property_name(column_name=column_name)
+
+    def _get_mappings(self, collection_name: str) -> NameMappings:
+        return self._name_mappings.get(collection_name, NameMappings())
 
 
 class FileSystemHandler(ABC):
@@ -362,12 +359,15 @@ class DataLoader(ABC):
         self._file_system_handler = file_system_handler
 
     @abstractmethod
-    def load_data(self, collection_name: str, is_cross_table: bool = False) -> None:
+    def load_data(self, collection_name: str, is_cross_table: bool = False) -> Iterator[Dict[str, Any]]:
         """Reads the rows of a table. Subclasses implement it.
 
         Args:
             collection_name: The table name.
             is_cross_table: Whether the table is an associative table.
+
+        Returns:
+            The rows, as dictionaries of column values by column name.
 
         Raises:
             NotImplementedError: When a subclass doesn't override it.
@@ -408,7 +408,7 @@ class PyArrowDataLoader(DataLoader):
 
     def load_data(
         self, collection_name: str, is_cross_table: bool = False, columns: Optional[List[str]] = None
-    ) -> None:
+    ) -> Iterator[Dict[str, Any]]:
         """Reads the rows of a table, one at a time.
 
         Prints a message before and after reading.
@@ -459,8 +459,7 @@ class TableToGraphImporter(Importer):
     - `indices`: for each table, the columns to create label-property indexes on.
     - `name_mappings`: for each table, the fields of
       [`NameMappings`][gqlalchemy.transformations.importing.loaders.NameMappings] (the node label and
-      property names to use). Give every table an entry, even an empty one, because a missing table raises a
-      `KeyError` during the import.
+      property names to use). A table without an entry keeps its table and column names.
 
     Args:
         data_loader: The loader that reads the table rows.
@@ -813,7 +812,7 @@ class PyArrowImporter(TableToGraphImporter):
 
     def __init__(
         self,
-        file_system_handler: str,
+        file_system_handler: FileSystemHandler,
         file_extension_enum: PyArrowFileTypeEnum,
         data_configuration: Dict[str, Any],
         memgraph: Optional[Memgraph] = None,

@@ -38,6 +38,17 @@ def test_import_nx():
     importer.translate(None)  # it should fail safely no matter what
 
 
+def test_import_nx_uses_connection_of_importer(monkeypatch):
+    importer = GraphImporter(graph_type="Nx")
+    queries = []
+    monkeypatch.setattr(importer.translator.connection, "execute", queries.append)
+
+    graph = nx.DiGraph([(1, 2)])
+    importer.translate(graph)
+
+    assert queries == list(importer.translator.to_cypher_queries(graph))
+
+
 @pytest.mark.parametrize(
     "graph_type, replacement",
     [("DGL", "dgl.to_networkx"), ("dgl", "dgl.to_networkx"), ("TFGNN", "gnn.tf_import"), ("tfgnn", "gnn.tf_import")],

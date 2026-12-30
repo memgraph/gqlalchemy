@@ -14,7 +14,6 @@
 
 """Import of NetworkX and PyG graphs, and of Graphviz DOT files, into Memgraph."""
 
-from gqlalchemy import Memgraph
 from gqlalchemy.transformations.graph_type import GraphType, raise_if_removed_graph_type
 from gqlalchemy.transformations.importing.importer import Importer
 
@@ -101,9 +100,8 @@ class GraphImporter(Importer):
             graph (networkx.Graph | torch_geometric.data.Data | torch_geometric.data.HeteroData): The graph to
                 import, of the type given by `graph_type`.
         """
-        memgraph = Memgraph()
         for query in self.translator.to_cypher_queries(graph):
-            memgraph.execute(query)
+            self.translator.connection.execute(query)
 
     def translate_dot_file(self, path: str) -> None:
         """Parses a Graphviz DOT file to a NetworkX graph and imports it into Memgraph.
