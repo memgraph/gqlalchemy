@@ -594,6 +594,8 @@ class TableToGraphImporter(Importer):
                     collection_name_to=mapping_to.reference_table,
                     property_from=mapping_from.reference_key,
                     property_to=mapping_to.reference_key,
+                    column_from=mapping_from.column_name,
+                    column_to=mapping_to.column_name,
                     relation_label=many_to_many_mapping.mapping.label,
                     table_name=many_to_many_mapping.table_name,
                     properties=many_to_many_mapping.mapping.properties,
@@ -617,7 +619,7 @@ class TableToGraphImporter(Importer):
                 )
                 label2 = self._name_mapper.get_label(collection_name=mapping.foreign_key.reference_table)
                 property2 = self._name_mapper.get_property_name(
-                    collection_name=one_to_many_mapping.table_name, column_name=mapping.foreign_key.reference_key
+                    collection_name=mapping.foreign_key.reference_table, column_name=mapping.foreign_key.reference_key
                 )
                 relationship_type = mapping.label
                 from_entity = mapping.from_entity
@@ -708,9 +710,11 @@ class TableToGraphImporter(Importer):
         collection_name_to: str,
         property_from: str,
         property_to: str,
+        column_from: str,
+        column_to: str,
         relation_label: str,
         table_name: str,
-        properties: List[str],
+        properties: Optional[List[str]],
         row: Dict[str, Any],
     ) -> None:
         """Translates a row to a relationship and writes it to Memgraph.
@@ -720,6 +724,8 @@ class TableToGraphImporter(Importer):
             collection_name_to: Collection name of the destination node.
             property_from: Property of the source node.
             property_to: Property of the destination node.
+            column_from: Column of the row that holds the key of the source node.
+            column_to: Column of the row that holds the key of the destination node.
             relation_label: Label for the relationship.
             table_name: Name of the table used to read properties
             properties: Relationship properties to be added
@@ -734,7 +740,7 @@ class TableToGraphImporter(Importer):
                 **{
                     self._name_mapper.get_property_name(
                         collection_name=collection_name_from, column_name=property_from
-                    ): row[property_from]
+                    ): row[column_from]
                 },
             )
             .match()
@@ -744,7 +750,7 @@ class TableToGraphImporter(Importer):
                 **{
                     self._name_mapper.get_property_name(
                         collection_name=collection_name_to, column_name=property_to
-                    ): row[property_to]
+                    ): row[column_to]
                 },
             )
             .create()
@@ -753,7 +759,7 @@ class TableToGraphImporter(Importer):
                 relationship_type=relation_label,
                 **{
                     self._name_mapper.get_property_name(collection_name=table_name, column_name=prop): row[prop]
-                    for prop in properties
+                    for prop in properties or []
                 },
             )
             .node(variable=NODE_B)

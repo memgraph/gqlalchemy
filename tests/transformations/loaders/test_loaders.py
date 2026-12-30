@@ -183,3 +183,66 @@ def test_local_table_to_graph_importer_feather(memgraph):
     }
     importer = FeatherLocalFileSystemImporter(path=path, data_configuration=my_configuration, memgraph=memgraph)
     importer.translate(drop_database_on_start=True)
+
+
+@pytest.mark.extras
+@pytest.mark.arrow
+@pytest.mark.parametrize("renamed_table", ["individual", "address"])
+def test_local_table_to_graph_importer_renamed_key(memgraph, renamed_table):
+    """e2e test, using Local File System to import into memgraph, renames one side of a foreign key"""
+
+    _ = pytest.importorskip("pyarrow")
+
+    name_mappings = {"individual": {}, "address": {}}
+    name_mappings[renamed_table] = {"column_names_mapping": {"add_id": "address_id"}}
+    my_configuration = {
+        "name_mappings": name_mappings,
+        "one_to_many_relations": {
+            "address": [],
+            "individual": [
+                {
+                    "foreign_key": {"column_name": "add_id", "reference_table": "address", "reference_key": "add_id"},
+                    "label": "LIVES_IN",
+                }
+            ],
+        },
+    }
+    importer = CSVLocalFileSystemImporter(path=path, data_configuration=my_configuration, memgraph=memgraph)
+    importer.translate(drop_database_on_start=True)
+
+    results = memgraph.execute_and_fetch("MATCH (:individual)-[r:LIVES_IN]->(:address) RETURN count(r) AS count")
+    assert next(results)["count"] == 5
+
+
+@pytest.mark.extras
+@pytest.mark.arrow
+def test_local_table_to_graph_importer_associative_table_columns(memgraph, tmp_path):
+    """e2e test, using Local File System to import into memgraph, the associative table has its own column names"""
+
+    _ = pytest.importorskip("pyarrow")
+
+    (tmp_path / "individual.csv").write_text("ind_id,name\n1,Ivan\n2,Marko\n")
+    (tmp_path / "address.csv").write_text("add_id,street\n1,Ilica\n2,Broadway\n")
+    (tmp_path / "tenant.csv").write_text("person,home\n1,2\n2,1\n")
+    my_configuration = {
+        "name_mappings": {"individual": {}, "address": {}, "tenant": {}},
+        "one_to_many_relations": {"address": [], "individual": []},
+        "many_to_many_relations": {
+            "tenant": {
+                "foreign_key_from": {
+                    "column_name": "person",
+                    "reference_table": "individual",
+                    "reference_key": "ind_id",
+                },
+                "foreign_key_to": {"column_name": "home", "reference_table": "address", "reference_key": "add_id"},
+                "label": "LIVES_IN",
+            }
+        },
+    }
+    importer = CSVLocalFileSystemImporter(path=str(tmp_path), data_configuration=my_configuration, memgraph=memgraph)
+    importer.translate(drop_database_on_start=True)
+
+    results = memgraph.execute_and_fetch(
+        "MATCH (i:individual)-[:LIVES_IN]->(a:address) RETURN i.name AS name, a.street AS street ORDER BY name"
+    )
+    assert list(results) == [{"name": "Ivan", "street": "Broadway"}, {"name": "Marko", "street": "Ilica"}]
